@@ -90,7 +90,14 @@ local function makeRegion(kind)
         local a = makeRegion("AuraContainer")
         a.opts = opts
         a.groups = {}
-        function a:AddGroup(filter, gopts) self.groups[#self.groups + 1] = { filter = filter, opts = gopts } end
+        function a:AddGroup(filter, gopts)
+            self.groups[#self.groups + 1] = { filter = filter, opts = gopts }
+            return "Group" .. #self.groups
+        end
+        function a:SetAuraGroupEnabled(key, enabled)
+            local group = assert(self.groups[tonumber(key:match("^Group(%d+)$"))])
+            group.enabled = enabled
+        end
         return a
     end
     return r
@@ -108,6 +115,16 @@ local function reset(savedDB)
     _G.unpack = unpack
 
     UIParent = makeRegion("Frame")
+    Enum = {UnitIncomingHealClampMode={MissingHealth=0}, UnitDamageAbsorbClampMode={MissingHealth=0}}
+    PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR = {GetRGB=function() return 0.1,0.8,0.2 end}
+    function SetPortraitTexture(tex, token, disableMasking)
+        tex.token, tex.unmasked = token, disableMasking
+    end
+    function CopyTable(t)
+        local out={}
+        for k,v in pairs(t) do out[k]=type(v)=="table" and CopyTable(v) or v end
+        return out
+    end
     CurveConstants = { ScaleTo100 = "SCALE_TO_100" }
     UnitFrame_OnEnter = function() end
     UnitFrame_OnLeave = function() end
@@ -140,7 +157,8 @@ local function reset(savedDB)
         SetActiveStyle = function(_, name) activeStyle = name end,
         Spawn = function(_, unit, name)
             local f = makeRegion("Button")
-            f.unit = unit
+            f.__unit = unit
+            f.colors = {}
             f.name = name
             unitWatchState[unit] = true
             registeredStyle.fn(f, unit)
@@ -190,7 +208,7 @@ test("spawns all 6 portrait-free unit frames with oUF and registers Edit Mode", 
     assert(spawnedUnits.target.Castbar and spawnedUnits.focus.Castbar)
     assert(not spawnedUnits.player.Castbar, "leave PlayerCastingBarFrame to Blizzard Edit Mode")
     assert(spawnedUnits.player.CombatIndicator and spawnedUnits.player.RestingIndicator)
-    assert(spawnedUnits.pet.Health.colorHappiness == true)
+    assert(not spawnedUnits.pet.Health.colorHappiness, "pet green must respect the selected health color")
 end)
 
 test("secret-safe tags format health/power and border reflects elite classification", function(ns)
@@ -285,11 +303,16 @@ end)
 test("preview, castbar, auras, indicators and secondary visibility", function()
     local f = spawnedUnits.target
     lemCallbacks.enter()
+    assert(f.preview.shown and f.preview.cast.shown and f.preview.buff.shown and f.preview.debuff.shown)
     assert(f.Health.value == 75 and f.NativeText.name.text == "Target Frame")
     set("target", "Cast bar", "hide")
+    assert(not f.preview.cast.shown)
     assert(not f:IsElementEnabled("Castbar") and not f.Castbar.shown)
     assert(f.Auras.points[1][5] == -5)
-    set("target", "Auras", "hide")
+    set("target", "Buffs", "hide")
+    assert(not f.preview.buff.shown and f.preview.debuff.shown)
+    assert(f.Auras.shown and f.Auras.groups[1].enabled and not f.Auras.groups[2].enabled)
+    set("target", "Debuffs", "hide")
     assert(not f:IsElementEnabled("Auras") and not f.Auras.shown)
     set("target", "Indicators", "hide")
     assert(not f:IsElementEnabled("QuestIndicator"))
@@ -314,11 +337,69 @@ test("deferred preview changes survive combat", function(_, loader)
     assert(unitWatchState.target == true)
 end)
 
+test("vehicle token, restricted threat and native portrait masking", function()
+    local f=spawnedUnits.player
+    assert(f.clicks[1]=="AnyUp")
+    f.__unit="vehicle"
+    UnitThreatSituation=function(token)
+        assert(token=="vehicle")
+        return setmetatable({__secret=true},{__lt=function() error("compared secret") end})
+    end
+    f:PostUpdate()
+    assert(f.unit=="vehicle" and f.nativeUnit=="player")
+    set("player","Portrait","square")
+    f.Portrait:PostUpdate("vehicle",true)
+    assert(f.Portrait.unmasked and not f.Portrait.mask)
+    assert(f.Health.incomingHealOverflow==1 and f.Health.damageAbsorbClampMode==0)
+    assert(f.Health.DamageAbsorb.width==f.width-f.Health.points[1][4]-7)
+end)
+
+test("max-only tags and absent unit preview follow constrained dimensions",function()
+    local f=spawnedUnits.target
+    lemCallbacks.enter()
+    set("target","Text size",18)
+    set("target","Power height",7)
+    set("target","Health text","max")
+    set("target","Power text","max")
+    assert(f.tags[f.NativeText.hpRight]=="[nativeui:maxhp]" and f.NativeText.hpRight.text=="17400")
+    assert(f.NativeText.ppRight.text=="13000" and f.NativeText.ppRight.fontSize < f.Power.height)
+    set("target","Numbers","full")
+    assert(f.tags[f.NativeText.ppRight]=="[maxpp]" and f.tags[f.NativeText.hpRight]=="[maxhp]")
+    assert(f.Health.barColor[2]>f.Health.barColor[1])
+    lemCallbacks.exit()
+end)
+
+test("a copied layout owns its own settings after rename and delete",function()
+    set("focus","Width",228)
+    lemCallbacks.create("Copy",4,"Modern")
+    lemCallbacks.rename("Copy","Raid")
+    lemCallbacks.layout("Raid")
+    assert(spawnedUnits.focus.width==228)
+    set("focus","Width",236,"Raid")
+    lemCallbacks.layout("Modern")
+    assert(spawnedUnits.focus.width==228)
+    lemCallbacks.delete("Raid")
+    assert(not NativeUnitFramesDB.layouts.Raid and not NativeUnitFramesDB.layouts.Copy)
+end)
+
+test("default secondary frames clear the primary bars and target cast lane", function()
+    for secondary,primary in pairs({pet="player",targettarget="target",focustarget="focus"}) do
+        local a,b=spawnedUnits[secondary],spawnedUnits[primary]
+        local dx=math.abs(a.points[1][4]-b.points[1][4])
+        local dy=math.abs(a.points[1][5]-b.points[1][5])
+        assert(dx>=(a.width+b.width)/2 or dy>=(a.height+b.height)/2+16)
+        if b.Castbar then assert(dx>=(a.width+b.width)/2) end
+    end
+end)
+
 do
-    local legacy = {layouts={Modern={player={point="TOP", x=44, y=-55, width=220, scale=110}}}}
+    local legacy = {layouts={Modern={target={auras="hide"},player={point="TOP", x=44, y=-55, width=220, scale=110}}}}
     reset(legacy)
     local f = spawnedUnits.player
     assert(f.width==220 and f.scale==1.1 and f.points[#f.points][4]==44)
+    assert(not spawnedUnits.target.Auras.shown)
+    set("target","Buffs","show")
+    assert(not spawnedUnits.target.Auras.groups[1].enabled and spawnedUnits.target.Auras.groups[2].enabled)
     assert(legacy.layouts.Modern.player.portrait == "none")
     assert(legacy.layouts.Modern.player.healthColor == "native")
     count=count+1

@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Native Unit Frames
 ## Notes: Configurable native-style unit frames for WoW Forever built on oUF and LibEditMode.
-## Version: 1.1.0
+## Version: 1.2.0
 ## SavedVariables: NativeUnitFramesDB
 
 Libs\oUF\oUF.xml
