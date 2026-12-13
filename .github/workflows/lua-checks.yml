@@ -1,0 +1,28 @@
+name: Lua checks
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - 'nativeui/**'
+permissions:
+  contents: read
+jobs:
+  lua:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.1
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Syntax check
+        run: find . -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
+      - name: Native unit-frame fixtures
+        run: lua5.1 NativeUnitFrames/tests/run.lua
+      - name: Native damage-meter fixtures
+        run: lua5.1 NativeCleanDamageMeter/tests/test_skin.lua
+      - name: Native minimap fixtures
+        working-directory: NativeSquareMinimap
+        run: lua5.1 tests/run.lua
+      - name: Native swing-timer fixtures
+        working-directory: NativeSwingTimer
+        run: lua5.1 tests/run.lua
