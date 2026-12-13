@@ -1,6 +1,5 @@
 local ADDON = ...
 local MASK = "Interface\\ChatFrame\\ChatFrameBackground"
-local BORDER = "Interface\\AddOns\\NativeSquareMinimap\\BronzeBorder.tga"
 local border, db, queued, pending, settingsRegistered
 local hooked = setmetatable({}, { __mode = "k" })
 local librarySeen
@@ -10,7 +9,6 @@ local installed = setmetatable({}, { __mode = "k" })
 local layoutRunning, loggedIn
 local abs, max, min, sqrt = math.abs, math.max, math.min, math.sqrt
 local select = select
-local lastEdge
 local BLOCKED = { "pin", "waypoint", "quest", "route", "marker", "node", "objective", "arrow" }
 local stemCache = setmetatable({}, { __mode = "k" })
 local dirty = setmetatable({}, { __mode = "k" })
@@ -30,7 +28,7 @@ local function HookOnce(object, name, callback, script)
     end
     state[name] = true
 end
-local RIM = 4
+local RIM = 6
 
 function GetMinimapShape() return "SQUARE" end
 
@@ -63,22 +61,55 @@ local function ApplyMask()
     if MinimapCompassTextureUnderlay then MinimapCompassTextureUnderlay:SetAlpha(0) end
 end
 
+local function CreateBorderPiece(atlas, useAtlasSize)
+    local tex = MinimapBackdrop:CreateTexture(nil, "OVERLAY", nil, 2)
+    tex:SetAtlas(atlas, useAtlasSize)
+    if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
+    if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
+    return tex
+end
+
+local function EnsureBorder()
+    if border then return end
+    -- Reuse Blizzard's native square map border art (Blizzard_BattlefieldMap)
+    -- instead of shipping custom TGA border artwork.
+    local topLeft = CreateBorderPiece("battlefieldminimap-border-topleft", true)
+    topLeft:SetPoint("TOPLEFT", Minimap, "TOPLEFT", -11, 11)
+
+    local topRight = CreateBorderPiece("battlefieldminimap-border-topright", true)
+    topRight:SetPoint("TOPRIGHT", Minimap, "TOPRIGHT", 9, 11)
+
+    local bottomLeft = CreateBorderPiece("battlefieldminimap-border-bottomleft", true)
+    bottomLeft:SetPoint("BOTTOMLEFT", Minimap, "BOTTOMLEFT", -11, -10)
+
+    local bottomRight = CreateBorderPiece("battlefieldminimap-border-bottomright", true)
+    bottomRight:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", 9, -10)
+
+    local top = CreateBorderPiece("battlefieldminimap-border-top", false)
+    top:SetPoint("TOPLEFT", topLeft, "TOPRIGHT")
+    top:SetPoint("BOTTOMRIGHT", topRight, "BOTTOMLEFT")
+
+    local bottom = CreateBorderPiece("battlefieldminimap-border-bottom", false)
+    bottom:SetPoint("TOPLEFT", bottomLeft, "TOPRIGHT")
+    bottom:SetPoint("BOTTOMRIGHT", bottomRight, "BOTTOMLEFT")
+
+    local left = CreateBorderPiece("battlefieldminimap-border-left", false)
+    left:SetPoint("TOPLEFT", topLeft, "BOTTOMLEFT")
+    left:SetPoint("BOTTOMRIGHT", bottomLeft, "TOPRIGHT")
+
+    local right = CreateBorderPiece("battlefieldminimap-border-right", false)
+    right:SetPoint("TOPLEFT", topRight, "BOTTOMLEFT")
+    right:SetPoint("BOTTOMRIGHT", bottomRight, "TOPRIGHT")
+
+    border = {
+        topLeft = topLeft, topRight = topRight,
+        bottomLeft = bottomLeft, bottomRight = bottomRight,
+        top = top, bottom = bottom, left = left, right = right,
+    }
+end
+
 local function ApplyGeometry()
-    if not border then
-        border = MinimapBackdrop:CreateTexture(nil, "OVERLAY", nil, 2)
-        border:SetTexture(BORDER)
-    end
-    -- Use Blizzard pixel rounding where available; never resize the native map.
-    local edge = 7
-    if PixelUtil and PixelUtil.GetNearestPixelSize then
-        edge = PixelUtil.GetNearestPixelSize(7, border:GetEffectiveScale())
-    end
-    if edge ~= lastEdge then
-        border:ClearAllPoints()
-        border:SetPoint("TOPLEFT", Minimap, "TOPLEFT", -edge, edge)
-        border:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", edge, -edge)
-        lastEdge = edge
-    end
+    EnsureBorder()
     -- A separately exposed native north tag is not hidden or replaced.
     -- Forever builds that bake it into the round atlas retain no separate tag.
     local diel = MinimapCluster.DielFrame

@@ -4,19 +4,71 @@ local cases = {}
 local eventFrame
 
 local function texture()
-    local t = { alpha = 1, points = {} }
-    function t:SetColorTexture(...) self.color = {...}; self.colorWrites = (self.colorWrites or 0) + 1 end
+    local t = { alpha = 1, points = {}, shown = true }
+    function t:SetColorTexture(...) self.color = {...}; self.colorWrites = (self.colorWrites or 0) + 1; self.atlas = nil end
+    function t:SetAtlas(a) self.atlas = a end
+    function t:SetVertexColor(...) self.vertexColor = {...} end
     function t:GetAlpha() return self.alpha end
     function t:SetAlpha(alpha) self.alpha = alpha end
     function t:SetPoint(...) self.points[#self.points + 1] = {...} end
     function t:ClearAllPoints() self.points = {} end
     function t:SetHeight(h) self.height = h end
+    function t:SetWidth(w) self.width = w end
+    function t:Hide() self.shown = false end
+    function t:Show() self.shown = true end
     return t
 end
 
+local function resizeButton()
+    local b = { width = 60, height = 60, points = {}, normal = texture(), highlight = texture(), pushed = texture() }
+    function b:SetSize(w, h) self.width, self.height = w, h end
+    function b:ClearAllPoints() self.points = {} end
+    function b:SetPoint(...) self.points[#self.points + 1] = {...} end
+    function b:GetNormalTexture() return self.normal end
+    function b:GetHighlightTexture() return self.highlight end
+    function b:GetPushedTexture() return self.pushed end
+    return b
+end
+
+local function entryRow()
+    local bg = texture()
+    local edge = texture()
+    local bar = { Background = bg, BackgroundEdge = edge }
+    function bar:SetStatusBarTexture(tex) self.barTexture = tex end
+    local e = { StatusBar = bar }
+    function e:UpdateStyle()
+        bg:SetAtlas("ui-damagemeters-bar-shadowbg")
+        edge:Show()
+    end
+    return e
+end
+
 local function window(alpha)
-    local w = { Header = texture(), strokes = {}, scripts = {} }
-    w.MinimizeContainer = { Background = texture() }
+    local w = { Header = texture(), strokes = {}, scripts = {}, entries = {} }
+    local container = { Background = texture(), strokes = {}, ResizeButton = resizeButton(), LocalPlayerEntry = entryRow() }
+    function container:CreateTexture()
+        local t = texture()
+        self.strokes[#self.strokes + 1] = t
+        return t
+    end
+    local spellEntry = entryRow()
+    local sourceWin = {
+        Background = texture(),
+        strokes = {},
+        ResizeButton = resizeButton(),
+        ScrollBox = {
+            ForEachFrame = function(_, fn) fn(spellEntry) end,
+        },
+        spellEntry = spellEntry,
+    }
+    function sourceWin:CreateTexture()
+        local t = texture()
+        self.strokes[#self.strokes + 1] = t
+        return t
+    end
+    function sourceWin:Refresh() end
+    container.SourceWindow = sourceWin
+    w.MinimizeContainer = container
     local body = w.MinimizeContainer.Background
     body.alpha = alpha
     -- The Blizzard XML anchors this texture to its container's corners.
@@ -28,6 +80,10 @@ local function window(alpha)
         return t
     end
     function w:HookScript(name, fn) self.scripts[name] = fn end
+    function w:SetupEntry(entry) self.entries[#self.entries + 1] = entry end
+    function w:ForEachEntryFrame(fn)
+        for _, e in ipairs(self.entries) do fn(e) end
+    end
     w.Header.height = 32
     function w:SetStyle(style) self.style = style end
     return w
@@ -79,20 +135,40 @@ end
 function cases.compact_header()
     local w = window(1)
     start({w})
-    assert(w.Header.height < 32 and w.Header.height >= 28, 'header should reclaim a small amount of vertical space without crowding controls')
+    assert(w.Header.height < 32 and w.Header.height >= 24, 'header should reclaim vertical space without crowding controls')
+    assert(#w.strokes == 4, 'header should have 4 clean 1px strokes')
+    assert(#w.MinimizeContainer.strokes == 3, 'body should have 3 outer border strokes that collapse on minimize')
 end
 
 function cases.late_window_reuses_skin()
     start()
     local w = window(0.4)
     DamageMeter:SetupSessionWindow(2, w)
-    assert(w.Header.color and #w.strokes == 2, 'new session window was not skinned')
+    assert(w.Header.color and #w.strokes == 4, 'new session window was not skinned')
     w:SetStyle('Compact')
     w.MinimizeContainer.Background:SetAlpha(0.12)
     DamageMeter:SetupSessionWindow(2, w)
     eventFrame.OnEvent(eventFrame, 'PLAYER_ENTERING_WORLD')
-    assert(w.Header.colorWrites == 1 and #w.strokes == 2, 'native setup or style change reapplied an unchanged skin')
+    assert(w.Header.colorWrites == 1 and #w.strokes == 4, 'native setup or style change reapplied an unchanged skin')
     assert(w.style == 'Compact' and w.MinimizeContainer.Background:GetAlpha() == 0.12)
+end
+
+function cases.tames_resize_handles_and_skins_entries_and_source_window()
+    local w = window(0.5)
+    start({w})
+    assert(w.MinimizeContainer.ResizeButton.width == 14 and w.MinimizeContainer.ResizeButton.height == 14)
+    local row = entryRow()
+    w:SetupEntry(row)
+    assert(row.StatusBar.barTexture == "Interface\\Buttons\\WHITE8X8")
+    assert(row.StatusBar.Background.color and not row.StatusBar.BackgroundEdge.shown)
+    -- Re-running Blizzard's UpdateStyle must keep the clean flat track.
+    row:UpdateStyle()
+    assert(row.StatusBar.Background.color and not row.StatusBar.Background.atlas and not row.StatusBar.BackgroundEdge.shown)
+
+    local src = w.MinimizeContainer.SourceWindow
+    assert(src.Background.color and #src.strokes == 4)
+    assert(src.ResizeButton.width == 14 and src.ResizeButton.height == 14)
+    assert(src.spellEntry.StatusBar.barTexture == "Interface\\Buttons\\WHITE8X8")
 end
 
 local selected = arg[1]

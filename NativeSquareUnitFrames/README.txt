@@ -1,9 +1,0 @@
-NativeSquareUnitFrames 0.5.1 | WoW Forever 16001
-
-Install: copy the NativeSquareUnitFrames directory into the client's Interface/AddOns, replacing the old copy, then reload. No dependencies, settings, or saved variables.
-
-Player, target, focus, pet, target-of-target, and focus-target keep their original buttons, health and power bars, name text, and Edit Mode footprints. The portrait and its surrounding artwork are removed visually, without replacing Blizzard's unit frames or moving their bar anchors. Blizzard still drives indicator visibility and animations. The target/focus bevel uses the native dragon art selection to distinguish bronze (ordinary), gold (elite), silver (rare), and bright gold (boss). Existing encounter boss frames and nameplates are untouched.
-
-The source reference is Gethe/wow-ui-source forever at 733304ddcbc8d5253be566457fd2e95f59985d76 (1.60.1 build 71346). Blizzard_UnitFrame.toc selects Camelot overrides on top of the family layouts. The clipping boundary and bevel ends come from the native frame artwork's pixel geometry, not the bars. Target/focus reputation tint is cropped at the same boundary. The native level badge sits against the bevel without changing the native text offset. Unrecognized atlas artwork is left untouched.
-
-Layout writes are deferred during combat, including restoration of vehicle art/anchors and changes to the short or classification-colored bevel. Secure button dimensions and hit rectangles remain native, even where art was removed. A Lua fixture validates anchor changes, native alpha changes, combat deferral and vehicle restoration. Live checks are still needed for bevel alignment at different UI scales, simultaneous badges, click/tooltip behavior, vehicles in combat and Edit Mode transitions.

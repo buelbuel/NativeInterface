@@ -1,26 +1,31 @@
-Native Square Minimap 1.4.2 — WoW Forever (Interface 16001)
+Native Square Minimap 1.5.0 — WoW Forever (Interface 16001)
 
 INSTALL
-Close the game. Extract the NativeSquareMinimap folder into
-World of Warcraft/_forever_/Interface/AddOns/, replacing the old version.
-Restart WoW. Disable other minimap-shaping addons, including OpenMap Minimap.
+Close the game. Remove any old NativeSquareMinimap folder first (keep WTF
+saved variables), then place this NativeSquareMinimap folder into
+World of Warcraft/_forever_/Interface/AddOns/.
+Disable other minimap-shaping addons, including OpenMap Minimap.
 OpenMap itself and Follow The Arrow can remain enabled.
 
 Settings > AddOns > Native Square Minimap:
   Hide addon compartment button (unchecked by default).
   Existing saved preference is preserved when upgrading.
 
-1.4.2 — QUEST RING REGRESSION FIX
-* Withdraw the experimental custom quest ring texture from 1.4.1.
-* Hide only the native circular quest ring via SetQuestBlobRingAlpha(0)
-  on the existing mask recovery path. Leave inside/outside quest fills,
-  objective icons, route lines and other ring types unchanged.
-* No replacement square glow: the client's geometry/texture mapping is
-  not documented and the 1.4.1 experiment produced a green map in-game.
-* Fully exit the client before replacing the addon folder. Remove the old
-  addon folder first (not the WTF saved variables) to remove unused art.
-* Offline mock tests cover ring suppression and mask recovery; visual
-  behavior of this packaged release still requires live verification.
+1.5.0 — NATIVE BLIZZARD BORDER ART
+* Remove the custom BronzeBorder.tga texture entirely.
+* Reuse Blizzard's native 8-piece square map border atlases
+  (battlefieldminimap-border-topleft/topright/bottomleft/bottomright/top/bottom/left/right
+  from Blizzard_BattlefieldMap) anchored directly around Minimap on
+  MinimapBackdrop, keeping Blizzard's own visual language and scale behavior.
+* Retain square mask, SetQuestBlobRingAlpha(0), native header, DielFrame,
+  corner ping, Edit Mode hooks, and LibDBIcon/legacy launcher perimeter snapping.
+
+OFFLINE VALIDATION
+From the NativeSquareMinimap directory, run `lua tests/run.lua` for the
+standalone mock suite (masking, native border atlases, launcher snapping,
+corner pings, combat deferral, and compartment settings).
+Live client testing is still needed for border alignment against DielFrame,
+Edit Mode scaling, OpenMap, and Follow The Arrow.
 
 1.4.0 — PERFORMANCE AND ERROR RECOVERY
 * Cache immutable launcher name/type checks, including negative matches.

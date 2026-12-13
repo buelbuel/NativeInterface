@@ -1,5 +1,0 @@
-## Interface: 16001
-## Title: NativeSquareUnitFrames
-## Notes: Compact portrait-free native player, target, focus, pet and secondary target frames.
-## Version: 0.5.1
-NativeSquareUnitFrames.lua

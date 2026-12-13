@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Native Square Minimap
-## Notes: The original WoW Forever minimap, with a square mask and bronze border.
-## Version: 1.4.2
+## Notes: The original WoW Forever minimap, with a square mask and Blizzard's native square map border.
+## Version: 1.5.0
 ## SavedVariables: NativeSquareMinimapDB
 
 NativeSquareMinimap.lua
