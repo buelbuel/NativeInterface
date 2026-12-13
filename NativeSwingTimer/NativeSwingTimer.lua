@@ -1,20 +1,18 @@
 -- Appearance only. Blizzard owns all swing behavior and Edit Mode settings.
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local BORDER = "Interface\\AddOns\\NativeSwingTimer\\Border.tga"
+local FILL = "UI-HUD-CoolDownManager-Bar"
+local TRACK = "UI-HUD-CoolDownManager-Bar-BG"
 
 local function Skin(frame, r, g, b)
     local bar = frame.StatusBar
+    -- Reuse the PRD bar art on the existing native regions. No new frame,
+    -- dimensions, CVar, event, or value writes; native range alpha still
+    -- targets Background, Border and StatusBar.
+    frame.Background:SetAtlas(TRACK)
+    frame.Border:SetColorTexture(0, 0, 0, 0)
+    bar:SetStatusBarTexture(FILL)
     local fill = bar:GetStatusBarTexture()
-    frame.Background:SetColorTexture(0.055, 0.045, 0.035, 1)
-
-    -- Slice the original border region so its edge stays thin when resized.
-    local border = frame.Border
-    border:SetTexture(BORDER)
-    border:SetTextureSliceMargins(1, 1, 1, 1)
-    border:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
-    border:SetVertexColor(0.58, 0.42, 0.25)
-
-    fill:SetColorTexture(r, g, b, 1)
+    fill:SetVertexColor(r, g, b, 1)
     local pip = bar.Pip
     pip:SetColorTexture(0.91, 0.80, 0.61, 1)
     pip:SetWidth(2)

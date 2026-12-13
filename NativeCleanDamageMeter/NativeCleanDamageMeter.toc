@@ -1,5 +1,5 @@
 ## Interface: 16001
 ## Title: NativeCleanDamageMeter
-## Notes: Clean flat bronze skin for Forever's native damage meter.
-## Version: 0.2.0
+## Notes: Compact native-style skin for Forever's native damage meter.
+## Version: 0.3.0
 NativeCleanDamageMeter.lua

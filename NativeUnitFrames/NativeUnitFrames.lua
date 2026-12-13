@@ -8,9 +8,6 @@ local unpack = unpack or table.unpack
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local BAR_ATLAS = "UI-HUD-CoolDownManager-Bar"
 local TRACK_ATLAS = "UI-HUD-CoolDownManager-Bar-BG"
-local BG_COLOR = { 0.055, 0.048, 0.038, 0.92 }
-local TRACK_COLOR = { 0.11, 0.095, 0.078, 0.85 }
-local DIVIDER_COLOR = { 0.08, 0.06, 0.04, 1 }
 
 local BORDER_COLORS = {
     default   = { 0.48, 0.35, 0.19, 0 },
@@ -197,7 +194,23 @@ local function EnsureDB()
     return NativeUnitFramesDB
 end
 
+local function DefaultSettings(cfg)
+    local defaults = {
+        healthHeight = cfg.isPrimary and 20 or 13,
+        powerHeight = math.max(cfg.powerHeight, 7),
+        spacing = 7, portrait = "none", portraitSize = 36,
+        healthColor = "native", name = "show", level = cfg.isPrimary and "show" or "hide",
+        healthText = cfg.isPrimary and "both" or "percent",
+        powerText = cfg.showPowerText and "value" or "none", numbers = "short",
+        textSize = cfg.isPrimary and 11 or 10,
+        power = "show", indicators = "show", auras = "show", castbar = "show",
+        visibility = "show",
+    }
+    return defaults
+end
+
 local function GetUnitSettings(layoutName, unit)
+    layoutName = layoutName or currentLayout
     local db = EnsureDB()
     local layout = db.layouts[layoutName]
     if not layout then
@@ -218,17 +231,7 @@ local function GetUnitSettings(layoutName, unit)
     end
     -- Add defaults lazily so old layouts retain their exact position/scale/width.
     local cfg = UNIT_CONFIG[unit]
-    local defaults = {
-        healthHeight = cfg.isPrimary and 20 or 13,
-        powerHeight = math.max(cfg.powerHeight, 7),
-        spacing = 7, portrait = "none", portraitSize = 36,
-        healthColor = "native", name = "show", level = cfg.isPrimary and "show" or "hide",
-        healthText = cfg.isPrimary and "both" or "percent",
-        powerText = cfg.showPowerText and "value" or "none", numbers = "short",
-        textSize = cfg.isPrimary and 11 or 10,
-        power = "show", indicators = "show", auras = "show", castbar = "show",
-        visibility = "show",
-    }
+    local defaults = DefaultSettings(cfg)
     for key, value in pairs(defaults) do
         if saved[key] == nil then saved[key] = value end
     end
@@ -271,17 +274,46 @@ end
 local INDICATORS = {"RaidTargetIndicator", "LeaderIndicator", "GroupRoleIndicator", "PvPIndicator",
     "CombatIndicator", "RestingIndicator", "QuestIndicator"}
 
+local function PreviewMissingUnit(frame, saved)
+    if not editingPreview or UnitExists(frame.unit) then return end
+    frame.Health:SetMinMaxValues(0, 100)
+    frame.Health:SetValue(75)
+    frame.Power:SetMinMaxValues(0, 100)
+    frame.Power:SetValue(60)
+    if saved.portrait ~= "none" then
+        frame.Portrait:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+    end
+    local text = frame.NativeText
+    text.name:SetText(UNIT_CONFIG[frame.unit].label)
+    text.level:SetText("28")
+    local function example(left, right, mode, value, pct, max)
+        left:SetText(mode == "both" and pct or "")
+        right:SetText(mode == "percent" and pct or mode == "fraction" and (value .. "/" .. max)
+            or (mode == "value" or mode == "both") and value or "")
+    end
+    example(text.hpLeft, text.hpRight, saved.healthText, "1,305", "75%", "1,740")
+    example(text.ppLeft, text.ppRight, saved.powerText, "785", "60%", "1,309")
+end
+
 local function ApplyVisibility(frame, unit, saved)
     if unit == "player" then return end
     local mode = editingPreview and "preview" or (saved.visibility == "hide" and "hidden" or "watch")
-    if mode == frame.nativeVisibility then return end
+    if mode == frame.nativeVisibility then
+        if mode == "preview" then PreviewMissingUnit(frame, saved) end
+        return
+    end
     frame.nativeVisibility = mode
     if mode == "watch" then
         RegisterUnitWatch(frame)
-        if not UnitExists(unit) then frame:Hide() end
+        if not UnitExists(unit) then
+            frame:Hide()
+        elseif frame.UpdateAllElements then
+            frame:UpdateAllElements("ForceUpdate")
+        end
     else
         UnregisterUnitWatch(frame)
         frame:SetShown(mode == "preview")
+        if mode == "preview" then PreviewMissingUnit(frame, saved) end
     end
 end
 
@@ -324,6 +356,7 @@ local function ApplyUnitLayout(unit)
     local reaction = saved.healthColor == "reaction"
     if health.SetColorReaction then health:SetColorReaction(reaction) else health.colorReaction = reaction end
     if health.ForceUpdate and UnitExists(unit) then health:ForceUpdate() end
+    if showPower and power.ForceUpdate and UnitExists(unit) then power:ForceUpdate() end
 
     local text = frame.NativeText
     text.name:ClearAllPoints()
@@ -698,7 +731,7 @@ local function RegisterEditMode(frame, unit)
         local function add(name, key, kind, options, hidden)
             local setting = {
                 name = name, kind = kind, hidden = hidden,
-                default = GetUnitSettings(currentLayout, unit)[key],
+                default = DefaultSettings(cfg)[key],
                 get = function(layoutName)
                     return GetUnitSettings(layoutName or currentLayout, unit)[key]
                 end,

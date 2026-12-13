@@ -1,9 +1,7 @@
 -- Skin the original Blizzard damage meter. No combat data collection.
-local WHITE = "Interface\\Buttons\\WHITE8X8"
 local events = CreateFrame("Frame")
 local skinned = setmetatable({}, { __mode = "k" })
 local skinnedEntry = setmetatable({}, { __mode = "k" })
-local hookedEntry = setmetatable({}, { __mode = "k" })
 local ownerHooked = false
 
 local function PixelSnap(tex)
@@ -32,48 +30,28 @@ end
 
 local function TameResizeButton(button)
     if not button then return end
-    if button.SetSize then button:SetSize(14, 14) end
-    if button.ClearAllPoints and button.SetPoint then
-        button:ClearAllPoints()
-        button:SetPoint("BOTTOMRIGHT", -2, 2)
-    end
+    -- Keep native hit area, drag scripts, and anchor. Only shrink the art.
     for _, getter in ipairs({ "GetNormalTexture", "GetHighlightTexture", "GetPushedTexture" }) do
         local tex = button[getter] and button[getter](button)
-        if tex and tex.SetVertexColor then
-            tex:SetVertexColor(0.72, 0.56, 0.34)
+        if tex then
+            tex:ClearAllPoints()
+            tex:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -11, 10)
+            tex:SetSize(14, 14)
+            tex:SetVertexColor(0.82, 0.68, 0.46)
         end
-    end
-end
-
-local function StyleEntryTrack(entry)
-    local bar = entry and entry.StatusBar
-    if not bar then return end
-    local bg = bar.Background
-    if bg then
-        bg:ClearAllPoints()
-        bg:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
-        bg:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0)
-        bg:SetColorTexture(0.08, 0.068, 0.052, 0.70)
-    end
-    local edge = bar.BackgroundEdge
-    if edge and edge.Hide then
-        edge:Hide()
     end
 end
 
 local function SkinEntry(entry)
-    if not entry or not entry.StatusBar then return end
-    if not skinnedEntry[entry] then
-        skinnedEntry[entry] = true
-        local bar = entry.StatusBar
-        if bar.SetStatusBarTexture then
-            bar:SetStatusBarTexture(WHITE)
-        end
-    end
-    StyleEntryTrack(entry)
-    if not hookedEntry[entry] and type(entry.UpdateStyle) == "function" then
-        hookedEntry[entry] = true
-        hooksecurefunc(entry, "UpdateStyle", StyleEntryTrack)
+    local bar = entry and entry.StatusBar
+    if not bar or skinnedEntry[entry] then return end
+    skinnedEntry[entry] = true
+    -- Native DamageMeterEntryTemplate already uses the same fill as the
+    -- Personal Resource Display. Its Bordered style also uses the exact
+    -- PRD track. Preserve native style, anchors, fill colors and opacity.
+    for _, text in pairs({bar.Name, bar.Value}) do
+        if text.SetShadowColor then text:SetShadowColor(0, 0, 0, 1) end
+        if text.SetShadowOffset then text:SetShadowOffset(1, -1) end
     end
 end
 
@@ -114,16 +92,11 @@ local function Skin(window)
     -- controls intact while reclaiming header height and removing panel chrome.
     local header = window.Header
     header:SetHeight(26)
-    header:SetColorTexture(0.09, 0.073, 0.05, 1)
+    header:SetAtlas("ui-damagemeters-header-bar")
     body:SetColorTexture(0.055, 0.048, 0.038, 1)
     body:ClearAllPoints()
     body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, 0)
     body:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", 0, 0)
-
-    StrokeH(window, header, "TOP", 0, 0.53, 0.38, 0.20)
-    StrokeH(window, header, "BOTTOM", 0, 0.34, 0.24, 0.12)
-    StrokeV(window, header, "LEFT", 0, 0.34, 0.24, 0.12)
-    StrokeV(window, header, "RIGHT", 0, 0.34, 0.24, 0.12)
 
     -- Put body frame edges on MinimizeContainer so minimizing collapses cleanly.
     StrokeH(container, body, "BOTTOM", 0, 0.34, 0.24, 0.12)

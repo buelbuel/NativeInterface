@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: NativeSwingTimer
-## Notes: Bronze visual skin for Forever's native swing timer.
-## Version: 0.2.0
+## Notes: Native resource-display visual skin for Forever's native swing timer.
+## Version: 0.3.0
 ## OptionalDeps: Blizzard_SwingTimer
 NativeSwingTimer.lua
