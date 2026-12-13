@@ -1,13 +1,28 @@
-NativeSwingTimer 0.4.0 | WoW Forever 16001
+NativeSwingTimer 0.5.0 | WoW Forever 16001
 
-Presentation only. Enable Blizzard's swing timer in game settings, and configure visibility, width, height, scale, opacity, title and countdown for each weapon in native Edit Mode.
+Enable Blizzard's swing timer. Under Settings > AddOns > Native Swing Timer
+choose the layout, appearance and direction for the current Edit Mode layout.
+The previous global layout and appearance seed new profiles.
 
-Settings > AddOns > Native Swing Timer:
-- Bar appearance: Native bevel, Slim textured bar (default), Progress marker only.
-- Layout: Separate (default), Compact stack, Single track (colored markers).
+Separate bars use each weapon's native position, size, scale and opacity.
+Use this mode in Blizzard Edit Mode to change individual weapon visibility,
+titles and countdowns. The addon never writes those settings.
 
-Combined layouts use the first visible native frame as the group anchor (main hand, then off hand, then ranged) and its width. The compact stack keeps each native timer's height/scale and text. Single track shows simultaneous independent colored progress markers, not one synthesized timer. If any visible timer has its native title or countdown enabled, single track automatically falls back to compact lanes so text cannot overlap. Entering Edit Mode temporarily restores separate positioning. Native frames and their managed layout footprint remain in place; only visual regions are repositioned. Native managed positions may therefore leave reserved space around the group; for a compact arrangement, position the native frames manually in Edit Mode.
+For either grouped layout, enable Swing Timer in Edit Mode and select the
+Swing timers group to drag or resize it. The two modes share a position.
+Switching to Separate preserves it and restores the native selections.
+Hidden and unequipped weapons are excluded even in the grouped preview.
+If all weapons are hidden, use Separate to re-enable one. Idle preview
+samples are illustrative. No timers run in the addon.
 
-Blizzard still owns all values, events, weapon detection, swing resets, range dimming, visibility, text and native Edit Mode settings. No independent timer, no polling, no custom artwork. One saved table contains only the appearance and layout selections, globally across layouts.
+Combined stack packs visible weapons into lanes. Single track always shows
+one track. Main hand (amber), off hand (blue) and ranged (green) occupy
+different parts of the marker height so simultaneous swings stay distinct.
+Native titles become MH, OH and R on a shared row with optional native times.
+Native bevel, compact weapon texture and minimal line change the track.
+Single track always uses markers. Direction never changes countdown text.
 
-Install under _forever_/Interface/AddOns. Remove the old NativeSwingTimer folder first to clean up its obsolete Border.tga. Live validation required for grouped region rendering, native Edit Mode transitions, small heights, mixed native scales and managed-layout spacing, and combat changes.
+Installation: replace the old folder under _forever_/Interface/AddOns.
+Includes namespaced LibEditMode v20 with license. No NativeUI core required.
+Run lua tests/run.lua offline or sh tests/forever.sh with curl and sha256sum
+to exercise pinned Forever mixins. See the repository README for live checks.

@@ -26,3 +26,6 @@ jobs:
       - name: Native swing-timer fixtures
         working-directory: NativeSwingTimer
         run: lua5.1 tests/run.lua
+      - name: Pinned Forever swing and Edit Mode mixins
+        working-directory: NativeSwingTimer
+        run: LUA=lua5.1 sh tests/forever.sh

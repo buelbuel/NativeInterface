@@ -1,6 +1,4 @@
--- Run from NativeSwingTimer: lua tests/run.lua
 local H=dofile("tests/harness.lua")
-local function load() dofile("NativeSwingTimer.lua") end
 local count=0
 local function test(name,fn)
     H.Reset()
@@ -8,141 +6,135 @@ local function test(name,fn)
     count=count+1
     print("PASS "..name)
 end
-
-local function native()
-    return SwingTimerMainHandFrame,SwingTimerOffHandFrame,SwingTimerRangedFrame
+local function visibleTracks()
+    local n=H.group.shown and H.group.track.shown and 1 or 0
+    for _,b in ipairs(H.lanes) do
+        if b.parent.shown and b.parent.children[2].shown then n=n+1 end
+    end
+    return n
 end
-
-test("skins native frames with a configurable appearance", function()
-    H.LoadNative()
-    load()
-    local main,off,ranged=native()
-    assert(#H.created==1)
-    assert(NativeSwingTimerDB.style=="slim" and NativeSwingTimerDB.layout=="separate")
-    for _,f in ipairs({main,off,ranged}) do
-        local b=f.StatusBar
-        local fill=b:GetStatusBarTexture()
-        assert(f.Background.color[4]==0.92 and f.Border.color[4]==0)
-        assert(fill.atlas=="UI-HUD-CoolDownManager-Bar" and fill.alpha==1)
-        assert(b.Pip.width==2 and b.Pip.points[1][2]==fill and b.Pip.points[2][2]==fill)
-        assert(b.TypeLabelShadow.gradient and b.TypeLabelShadow.points[2][2]==b)
-        assert(b.points[1][2]==f and b.points[1][4]==2)
-    end
-    H.Set("style","resource")
-    assert(main.Background.atlas=="UI-HUD-CoolDownManager-Bar-BG")
-    assert(main.StatusBar.points[1][4]==5)
-    H.Set("style","marker")
-    assert(main.StatusBar:GetStatusBarTexture().alpha==0 and main.StatusBar.Pip.width==3)
-    assert(main.StatusBar.Pip.color[1]>off.StatusBar.Pip.color[1])
-    H.Set("style","slim")
-    assert(main.StatusBar:GetStatusBarTexture().alpha==1 and main.StatusBar.Pip.width==2)
-end)
-
-test("never changes native visibility, timer values, frame size, opacity or text",function()
-    H.LoadNative()
-    load()
-    local main,off,ranged=native()
-    H.Set("layout","stack")
-    H.Set("style","marker")
-    for i,f in ipairs({main,off,ranged}) do
-        local b=f.StatusBar
-        assert(f.shown==(i==1) and b.Pip.shown==(i==1))
-        assert(b.TypeLabelShadow.shown==(i~=2) and b.TypeLabel.shown==(i~=2) and b.TimeLabel.shown==(i==2))
-        assert(f.swingDuration==2.6 and f.swingEndTime==42 and b.value==0.65 and b.min==0 and b.max==1)
-        assert(f.width==180 and f.height==18 and f.scale==0.8)
-        assert(f.alpha==0.7 and b.alpha==0.4 and f.Background.alpha==0.4 and f.Border.alpha==0.4)
-        assert(b.TypeLabel.color=="red" and b.TimeLabel.color=="red" and b.TimeLabel.text=="1.2")
-    end
-    assert(SLASH_NATIVESWINGTIMER1==nil and next(SlashCmdList)==nil)
-end)
-
-test("groups visible lanes and collapses missing weapons",function()
-    H.LoadNative()
-    load()
-    local main,off,ranged=native()
-    H.Set("layout","stack")
-    H.Show(off,true)
-    H.Show(ranged,true)
-    assert(off.StatusBar.points[1][2]==main.StatusBar)
-    assert(ranged.StatusBar.points[1][2]==off.StatusBar)
-    assert(off.StatusBar.points[3][5]==-19)
-    H.Show(off,false)
-    assert(ranged.StatusBar.points[1][2]==main.StatusBar)
-    H.Show(main,false)
-    assert(ranged.StatusBar.points[1][2]==ranged)
-    H.Set("layout","separate")
-    assert(main.StatusBar.points[1][2]==main and off.StatusBar.points[1][2]==off)
-end)
-
-test("single rail has independent colored markers and respects native labels",function()
-    H.LoadNative()
-    load()
-    local main,off,ranged=native()
-    H.Show(off,true)
-    H.Show(ranged,true)
+test("single track keeps all native titles and timers on one rail",function()
+    H.Start()
     H.Set("layout","rail")
-    assert(off.StatusBar.points[1][3]=="BOTTOMLEFT","text requires stack")
-    for _,f in ipairs({main,off,ranged}) do H.Text(f,false,false) end
-    assert(off.StatusBar.points[1][2]==main.StatusBar and off.StatusBar.points[1][3]=="TOPLEFT")
-    assert(ranged.StatusBar.points[1][2]==main.StatusBar)
-    assert(main.Background.color[4]==0.92 and off.Background.color[4]==0 and ranged.Background.color[4]==0)
-    for _,f in ipairs({main,off,ranged}) do
-        assert(f.StatusBar:GetStatusBarTexture().alpha==0 and f.StatusBar.Pip.width==3)
-        assert(f.StatusBar.value==0.65)
+    H.Swing()
+    assert(visibleTracks()==1 and H.group.height==32)
+    for i,b in ipairs(H.lanes) do
+        local f=H.frames[i]
+        assert(f.shown and not f.Background.shown and not f.Border.shown and not f.StatusBar.shown)
+        assert(f.ignoreInLayout and b.parent.parent==H.group and b.parent.all==H.group)
+        assert(b.value==f.StatusBar.value and b.fill.alpha==0 and b.children[1].shown)
+        assert(b.children[2].text==({"MH","OH","R"})[i] and b.children[3].text==i..".0")
+        assert(b.children[2].points[1][4] < b.children[3].points[1][4])
+        if i>1 then
+            local prev=H.lanes[i-1]
+            assert(prev.value~=b.value and prev.children[1].color[1]~=b.children[1].color[1])
+            assert(prev.children[1].points[1][5]>b.children[1].points[1][5])
+        end
+        f:UpdateSystemSettingShowBarTitle(false)
+        f:UpdateSystemSettingShowTime(false)
     end
-    H.Text(off,true,false)
-    assert(off.StatusBar.points[1][3]=="BOTTOMLEFT" and off.StatusBar.TypeLabel.shown)
-    assert(off.StatusBar:GetStatusBarTexture().alpha==1)
+    H.Drain()
+    assert(H.group.height==16 and visibleTracks()==1)
+    H.frames[2]:UpdateSystemSettingShowTime(true)
+    H.Drain()
+    assert(H.group.height==32 and H.lanes[2].children[3].points[1][4]==120)
 end)
-
-test("restores individual visual anchors in Edit Mode",function()
-    H.LoadNative()
-    load()
-    local main,off=native()
-    H.Show(off,true)
+test("stack packs available lanes and defers managed transitions in combat",function()
+    H.Start()
     H.Set("layout","stack")
-    assert(off.StatusBar.points[1][2]==main.StatusBar)
-    off:SetIsInEditMode(true)
-    H.Drain()
-    assert(off.StatusBar.points[1][2]==off)
-    off:SetIsInEditMode(false)
-    H.Drain()
-    assert(off.StatusBar.points[1][2]==main.StatusBar)
-end)
-
-test("defers protected geometry if a future client protects swing frames",function()
-    H.LoadNative()
-    load()
-    local main,off=native()
-    H.Show(off,true)
+    H.Control("Group width",312)
+    H.Control("Lane or track height",20)
+    H.Control("Lane spacing",5)
+    assert(H.group.width==312 and H.group.height==70 and visibleTracks()==3)
     H.combat=true
-    off.protected=true
-    H.Set("layout","stack")
-    assert(off.StatusBar.points[1][2]==off)
+    H.speeds[2]=nil
+    H.frames[2]:UpdateFrameState()
+    H.Drain()
+    assert(H.group.height==45 and H.lanes[3].parent.points[1][5]==-25)
+    H.Set("layout","separate")
+    assert(H.group.shown)
+    H.frames[1].visibility=2
+    H.frames[1]:UpdateSystemSettingVisibility()
+    H.Drain()
+    assert(H.group.height==20)
     H.combat=false
     H.Fire("PLAYER_REGEN_ENABLED")
-    assert(off.StatusBar.points[1][2]==main.StatusBar)
+    assert(not H.group.shown and H.lanes[3].parent.parent==H.frames[3])
+    assert(not H.frames[3].ignoreInLayout and H.frames[3].layoutParent.dirty)
 end)
-
-test("loads late native module exactly once and persists appearance choices",function()
-    NativeSwingTimerDB={style="resource",layout="stack"}
-    load()
-    H.LoadNative()
-    local main=native()
-    H.Fire("ADDON_LOADED","UnrelatedAddon")
-    assert(main.Background.atlas=="native-bg")
+test("saved group and preview survive drag, layout copy, rename and separate mode",function()
+    NativeSwingTimerDB={layout="rail",style="resource"}
+    H.Start(true)
+    H.Native()
+    H.Fire("ADDON_LOADED","Other")
+    assert(#H.lanes==0)
     H.Fire("ADDON_LOADED","Blizzard_SwingTimer")
-    assert(main.Background.atlas=="UI-HUD-CoolDownManager-Bar-BG")
-    local writes=main.Background.writes
     H.Fire("ADDON_LOADED","Blizzard_SwingTimer")
-    H.Fire("PLAYER_LOGIN")
-    assert(main.Background.writes==writes and NativeSwingTimerDB.layout=="stack")
+    assert(#H.lanes==3 and H.group.track.atlas=="UI-HUD-CoolDownManager-Bar-BG")
+    H.frames[2].visibility=2
+    for _,f in ipairs(H.frames) do f:SetIsInEditMode(true);f:HighlightSystem() end
+    H.Drain()
+    assert(visibleTracks()==1 and not H.lanes[2].parent.shown and not H.frames[1].isHighlighted)
+    assert(H.lanes[1].value>0 and H.frames[1].StatusBar.value==0)
+    H.move(H.group,"Modern","TOP",88,-99)
+    H.callbacks.create("Raid",3,"Modern")
+    H.Control("Layout","separate")
+    assert(H.frames[1].isHighlighted and not H.group.shown)
+    H.callbacks.rename("Raid","Raid 2")
+    H.callbacks.layout("Raid 2")
+    H.Drain()
+    assert(H.group.shown and H.group.points[1][4]==88 and visibleTracks()==1)
+    H.callbacks.layout("Modern")
+    H.Drain()
+    assert(not H.group.shown)
+    H.callbacks.delete("Raid 2")
+    assert(not NativeSwingTimerDB.layouts["Raid 2"])
 end)
-
-test("no custom border asset is required",function()
-    local file=io.open("Border.tga","rb")
-    if file then file:close() end
-    assert(not file)
+test("style, direction, opacity and global disable remain independent",function()
+    H.Start()
+    H.Swing()
+    local b=H.lanes[3]
+    assert(b.fill.atlas=="native3" and b.fill.alpha==1)
+    H.Set("style","resource")
+    assert(b.fill.atlas=="UI-HUD-CoolDownManager-Bar")
+    H.Set("style","marker")
+    H.Set("direction","remaining")
+    H.Set("layout","stack")
+    H.Control("Marker width",6)
+    H.frames[3]:SetAlpha(0.5)
+    H.Drain()
+    assert(b.children[1].width==6 and b.fill.alpha==0 and b.parent.alpha==0.5)
+    assert(b.value==0.75 and H.frames[3].StatusBar.value==0.25)
+    H.enabled=false
+    for _,f in ipairs(H.frames) do f:UpdateFrameState() end
+    H.Drain()
+    assert(not H.group.shown and visibleTracks()==0)
 end)
-
-print(("%d tests passed"):format(count))
+if arg[1] then
+    test("Forever mixin handles range, reset, expiry and first combat swing",function()
+        H.Start()
+        H.Set("layout","rail")
+        local f,b=H.frames[1],H.lanes[1]
+        f.visibility=1
+        f:UpdateSystemSettingVisibility()
+        H.Drain()
+        assert(not f.shown)
+        f:OnEvent("PLAYER_SWING",2,0)
+        H.combat=true
+        f:OnEvent("PLAYER_IN_COMBAT_CHANGED")
+        H.Drain()
+        assert(f.swingEndTime==2 and b.children[1].shown)
+        f:OnEvent("PLAYER_SWING_RANGE_UPDATE",0,false,true)
+        assert(b.parent.alpha==1)
+        H.speeds[1]=3
+        f:OnEvent("WEAPON_SLOT_CHANGED")
+        assert(f.swingEndTime==3 and b.children[3].text=="3.0")
+        f:SetOutOfRange(true)
+        H.clock=3
+        f.scripts.OnUpdate(f,3)
+        H.Drain()
+        assert(not f.swingEndTime and not b.children[1].shown and b.parent.alpha==0.4)
+        assert(b.children[3].text=="0.0")
+    end)
+end
+print(count.." tests passed")
