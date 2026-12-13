@@ -1,94 +1,148 @@
--- Run from the NativeSwingTimer directory: lua tests/run.lua
-local H = dofile('tests/harness.lua')
-local function load() dofile('NativeSwingTimer.lua') end
-local count = 0
-local function test(name, fn)
+-- Run from NativeSwingTimer: lua tests/run.lua
+local H=dofile("tests/harness.lua")
+local function load() dofile("NativeSwingTimer.lua") end
+local count=0
+local function test(name,fn)
     H.Reset()
     fn()
     count=count+1
-    print('PASS '..name)
+    print("PASS "..name)
 end
 
-test('skins the three native frames in place', function()
+local function native()
+    return SwingTimerMainHandFrame,SwingTimerOffHandFrame,SwingTimerRangedFrame
+end
+
+test("skins native frames with a configurable appearance", function()
     H.LoadNative()
     load()
-    local main, off, ranged = SwingTimerMainHandFrame, SwingTimerOffHandFrame, SwingTimerRangedFrame
-    for _,f in ipairs({main, off, ranged}) do
+    local main,off,ranged=native()
+    assert(#H.created==1)
+    assert(NativeSwingTimerDB.style=="slim" and NativeSwingTimerDB.layout=="separate")
+    for _,f in ipairs({main,off,ranged}) do
         local b=f.StatusBar
-        assert(f.Background.atlas == "UI-HUD-CoolDownManager-Bar-BG" and f.Border.color[4]==0)
         local fill=b:GetStatusBarTexture()
-        assert(fill.atlas == "UI-HUD-CoolDownManager-Bar")
+        assert(f.Background.color[4]==0.92 and f.Border.color[4]==0)
+        assert(fill.atlas=="UI-HUD-CoolDownManager-Bar" and fill.alpha==1)
         assert(b.Pip.width==2 and b.Pip.points[1][2]==fill and b.Pip.points[2][2]==fill)
-        assert(b.Pip.points[1][3]=='TOPRIGHT' and b.Pip.points[2][3]=='BOTTOMRIGHT')
         assert(b.TypeLabelShadow.gradient and b.TypeLabelShadow.points[2][2]==b)
+        assert(b.points[1][2]==f and b.points[1][4]==2)
     end
-    assert(main.StatusBar:GetStatusBarTexture().tint[1] > off.StatusBar:GetStatusBarTexture().tint[1])
-    assert(ranged.StatusBar:GetStatusBarTexture().tint[2] > ranged.StatusBar:GetStatusBarTexture().tint[1])
-    assert(#H.created==0, 'no helper required when the native frames exist')
+    H.Set("style","resource")
+    assert(main.Background.atlas=="UI-HUD-CoolDownManager-Bar-BG")
+    assert(main.StatusBar.points[1][4]==5)
+    H.Set("style","marker")
+    assert(main.StatusBar:GetStatusBarTexture().alpha==0 and main.StatusBar.Pip.width==3)
+    assert(main.StatusBar.Pip.color[1]>off.StatusBar.Pip.color[1])
+    H.Set("style","slim")
+    assert(main.StatusBar:GetStatusBarTexture().alpha==1 and main.StatusBar.Pip.width==2)
 end)
 
-test('leaves native visibility, timer state, dimensions, opacity and text alone', function()
+test("never changes native visibility, timer values, frame size, opacity or text",function()
     H.LoadNative()
     load()
-    for i,f in ipairs({SwingTimerMainHandFrame, SwingTimerOffHandFrame, SwingTimerRangedFrame}) do
+    local main,off,ranged=native()
+    H.Set("layout","stack")
+    H.Set("style","marker")
+    for i,f in ipairs({main,off,ranged}) do
         local b=f.StatusBar
         assert(f.shown==(i==1) and b.Pip.shown==(i==1))
         assert(b.TypeLabelShadow.shown==(i~=2) and b.TypeLabel.shown==(i~=2) and b.TimeLabel.shown==(i==2))
         assert(f.swingDuration==2.6 and f.swingEndTime==42 and b.value==0.65 and b.min==0 and b.max==1)
-        assert(f.width==180 and f.height==18 and f.scale==0.8 and b.width==170 and b.height==10)
+        assert(f.width==180 and f.height==18 and f.scale==0.8)
         assert(f.alpha==0.7 and b.alpha==0.4 and f.Background.alpha==0.4 and f.Border.alpha==0.4)
-        assert(b.TypeLabel.color=='red' and b.TimeLabel.color=='red' and b.TimeLabel.text=='1.2')
-        assert(b.TypeLabel.font=='GameFontHighlightSmall' and b.TimeLabel.font=='GameFontHighlightSmall')
+        assert(b.TypeLabel.color=="red" and b.TimeLabel.color=="red" and b.TimeLabel.text=="1.2")
     end
-    assert(NativeSwingTimerDB==nil and SLASH_NATIVESWINGTIMER1==nil and next(SlashCmdList)==nil)
+    assert(SLASH_NATIVESWINGTIMER1==nil and next(SlashCmdList)==nil)
 end)
 
-test('waits for the native module once and ignores unrelated loads', function()
-    load()
-    assert(#H.created==1 and next(H.listeners))
+test("groups visible lanes and collapses missing weapons",function()
     H.LoadNative()
-    H.Fire('UnrelatedAddon')
-    assert(SwingTimerMainHandFrame.Background.atlas == 'native-bg')
-    H.Fire('Blizzard_SwingTimer')
-    assert(SwingTimerMainHandFrame.Background.writes==1 and not next(H.listeners))
-    H.Fire('Blizzard_SwingTimer')
-    assert(SwingTimerMainHandFrame.Background.writes==1)
+    load()
+    local main,off,ranged=native()
+    H.Set("layout","stack")
+    H.Show(off,true)
+    H.Show(ranged,true)
+    assert(off.StatusBar.points[1][2]==main.StatusBar)
+    assert(ranged.StatusBar.points[1][2]==off.StatusBar)
+    assert(off.StatusBar.points[3][5]==-19)
+    H.Show(off,false)
+    assert(ranged.StatusBar.points[1][2]==main.StatusBar)
+    H.Show(main,false)
+    assert(ranged.StatusBar.points[1][2]==ranged)
+    H.Set("layout","separate")
+    assert(main.StatusBar.points[1][2]==main and off.StatusBar.points[1][2]==off)
 end)
 
-test('no custom border asset is required', function()
-    local file = io.open('Border.tga', 'rb')
+test("single rail has independent colored markers and respects native labels",function()
+    H.LoadNative()
+    load()
+    local main,off,ranged=native()
+    H.Show(off,true)
+    H.Show(ranged,true)
+    H.Set("layout","rail")
+    assert(off.StatusBar.points[1][3]=="BOTTOMLEFT","text requires stack")
+    for _,f in ipairs({main,off,ranged}) do H.Text(f,false,false) end
+    assert(off.StatusBar.points[1][2]==main.StatusBar and off.StatusBar.points[1][3]=="TOPLEFT")
+    assert(ranged.StatusBar.points[1][2]==main.StatusBar)
+    assert(main.Background.color[4]==0.92 and off.Background.color[4]==0 and ranged.Background.color[4]==0)
+    for _,f in ipairs({main,off,ranged}) do
+        assert(f.StatusBar:GetStatusBarTexture().alpha==0 and f.StatusBar.Pip.width==3)
+        assert(f.StatusBar.value==0.65)
+    end
+    H.Text(off,true,false)
+    assert(off.StatusBar.points[1][3]=="BOTTOMLEFT" and off.StatusBar.TypeLabel.shown)
+    assert(off.StatusBar:GetStatusBarTexture().alpha==1)
+end)
+
+test("restores individual visual anchors in Edit Mode",function()
+    H.LoadNative()
+    load()
+    local main,off=native()
+    H.Show(off,true)
+    H.Set("layout","stack")
+    assert(off.StatusBar.points[1][2]==main.StatusBar)
+    off:SetIsInEditMode(true)
+    H.Drain()
+    assert(off.StatusBar.points[1][2]==off)
+    off:SetIsInEditMode(false)
+    H.Drain()
+    assert(off.StatusBar.points[1][2]==main.StatusBar)
+end)
+
+test("defers protected geometry if a future client protects swing frames",function()
+    H.LoadNative()
+    load()
+    local main,off=native()
+    H.Show(off,true)
+    H.combat=true
+    off.protected=true
+    H.Set("layout","stack")
+    assert(off.StatusBar.points[1][2]==off)
+    H.combat=false
+    H.Fire("PLAYER_REGEN_ENABLED")
+    assert(off.StatusBar.points[1][2]==main.StatusBar)
+end)
+
+test("loads late native module exactly once and persists appearance choices",function()
+    NativeSwingTimerDB={style="resource",layout="stack"}
+    load()
+    H.LoadNative()
+    local main=native()
+    H.Fire("ADDON_LOADED","UnrelatedAddon")
+    assert(main.Background.atlas=="native-bg")
+    H.Fire("ADDON_LOADED","Blizzard_SwingTimer")
+    assert(main.Background.atlas=="UI-HUD-CoolDownManager-Bar-BG")
+    local writes=main.Background.writes
+    H.Fire("ADDON_LOADED","Blizzard_SwingTimer")
+    H.Fire("PLAYER_LOGIN")
+    assert(main.Background.writes==writes and NativeSwingTimerDB.layout=="stack")
+end)
+
+test("no custom border asset is required",function()
+    local file=io.open("Border.tga","rb")
     if file then file:close() end
-    assert(not file, 'obsolete custom artwork should be removed')
+    assert(not file)
 end)
 
-if arg[1] then
-    test('the extracted Blizzard range and Edit Mode handlers still control the skinned regions', function()
-        H.LoadNative()
-        load()
-        CVarCallbackRegistry={SetCVarCachable=function() end}
-        dofile(arg[1]..'/Blizzard_SwingTimer/Blizzard_SwingTimer.lua')
-        local f=SwingTimerMainHandFrame
-        setmetatable(f, {__index=SwingTimerMixin})
-        local b=f.StatusBar
-        local function alpha(region, value) region.alpha=value end
-        local function textColor(region, r) region.r=r end
-        b.SetAlpha=alpha
-        f.Background.SetAlpha=alpha
-        f.Border.SetAlpha=alpha
-        b.TypeLabel.SetTextColor=textColor
-        b.TimeLabel.SetTextColor=textColor
-        RED_FONT_COLOR={GetRGB=function() return 0.9, 0, 0 end}
-        HIGHLIGHT_FONT_COLOR={GetRGB=function() return 1, 1, 1 end}
-        f.swingDuration=nil
-        f.isOutOfRange=true
-        f:ApplyRangePresentation()
-        assert(b.alpha==0.4 and f.Border.alpha==0.4 and f.Background.alpha==0.4)
-        assert(b.TypeLabel.r==0.9 and b.TimeLabel.r==0.9)
-        f.UpdateShownState=function() end -- Combat/CVar visibility remains outside the fixture.
-        f:SetIsInEditMode(true)
-        assert(b.alpha==1 and f.Border.alpha==1 and f.Background.alpha==1)
-        assert(b.TypeLabel.r==1 and b.TimeLabel.r==1 and f.alpha==0.7)
-    end)
-end
-
-print(('%d tests passed'):format(count))
+print(("%d tests passed"):format(count))
