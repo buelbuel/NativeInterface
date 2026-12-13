@@ -10,7 +10,7 @@ local defaults = {layout="separate", style="slim", direction="elapsed",
 local options = {
     layout={{"separate","Separate bars"},{"stack","Combined stack"},{"rail","Single track"}},
     style={{"resource","Native bevel"},{"slim","Compact texture"},{"marker","Minimal markers"}},
-    direction={{"elapsed","Elapsed (fills)"},{"remaining","Remaining (drains)"}},
+    direction={{"elapsed","Elapsed (fills)"},{"remaining","Remaining (right to left)"}},
 }
 
 local function Valid(key, value)
@@ -78,7 +78,17 @@ local function Progress(e)
     local running = source.Pip:IsShown()
     local sample = e.frame.isInEditMode and not running
     local value = sample and e.sample or source:GetValue()
-    if e.remaining and (running or sample) then value = 1 - value end
+    -- SetValue accepts restricted values. If a client restricts this
+    -- fraction, mirror the leading edge in C instead of doing Lua math.
+    local reverse = e.remaining and issecretvalue(value)
+    if e.reverse ~= reverse then
+        e.reverse = reverse
+        e.bar:SetReverseFill(reverse)
+        local edge = reverse and "LEFT" or "RIGHT"
+        e.pip:ClearAllPoints()
+        e.pip:SetPoint(edge, e.bar:GetStatusBarTexture(), edge, 0, e.offset)
+    end
+    if e.remaining and not reverse and (running or sample) then value = 1 - value end
     e.bar:SetValue(value)
     e.pip:SetShown(running or sample)
     if e.showTime then
@@ -149,14 +159,15 @@ local function PositionText(e, rail, slot, slots, width)
     local compact = rail or cell < 128
     local reserve = e.showTime and math.min(40, cell * 0.54) or 0
     title:SetText(compact and e.short or source.TypeLabel:GetText())
-    title:SetWidth(math.max(1, cell - reserve - 8))
+    local pairWidth = rail and e.showTime and math.min(cell,72) or cell
+    title:SetWidth(math.max(1, pairWidth - reserve - 8))
     time:SetWidth(math.max(1, reserve))
     if rail and not (showTitle and e.showTime) then
         local single = showTitle and title or time
         single:SetJustifyH("CENTER")
         single:SetPoint("CENTER", e.view, anchor, x, y)
     else
-        local half = rail and math.min(cell / 2, 36) or cell / 2
+        local half = pairWidth / 2
         title:SetJustifyH("LEFT")
         time:SetJustifyH("RIGHT")
         title:SetPoint("LEFT", e.view, anchor, x-half+4, y)
@@ -191,12 +202,12 @@ local function DrawLane(e, p, index, count, slot, slots, height, gap)
     local marker = rail or p.style == "marker"
     fill:SetAlpha(marker and 0 or 1)
     if bevel then bar:SetStatusBarColor(e.r,e.g,e.b) else bar:SetStatusBarColor(1,1,1) end
-    pip:ClearAllPoints()
     pip:SetWidth(marker and p.thickness or 2)
     -- Separate vertical notches stay readable even at identical progress.
     local segment = rail and h / count or h
     pip:SetHeight(segment)
-    pip:SetPoint("RIGHT", fill, "RIGHT", 0, rail and h/2-(index-0.5)*segment or 0)
+    e.offset = rail and h/2-(index-0.5)*segment or 0
+    e.reverse = nil
     if marker then pip:SetColorTexture(e.r,e.g,e.b,1)
     else pip:SetColorTexture(1,0.88,0.64,1) end
     if rail then
@@ -215,10 +226,14 @@ end
 -- Blizzard's saved anchors, layoutIndex and managed registration intact.
 local function GroupSource(e, grouped)
     local f = e.frame
-    if grouped and e.grouped and not f.ignoreInLayout and not InCombatLockdown() then
+    if grouped and e.grouped and not f.ignoreInLayout then
         -- The action-bar override manager can reset this flag.
-        f.ignoreInLayout = true
-        f.layoutParent:MarkDirty()
+        if InCombatLockdown() then
+            pending = true
+        else
+            f.ignoreInLayout = true
+            f.layoutParent:MarkDirty()
+        end
     end
     if grouped ~= e.grouped then
         if grouped then
@@ -254,7 +269,10 @@ local function Refresh()
     for _, e in ipairs(entries) do
         local f = e.frame
         GroupSource(e, grouped)
-        e.visible = f:IsShown() and (not grouped or not f.isInEditMode or f:ShouldHandleSwing())
+        -- In Edit Mode all source frames are shown. Forever registers
+        -- range checks exactly for enabled, equipped, non-hidden timers.
+        -- Calling ShouldHandleSwing here would re-read restricted speeds.
+        e.visible = f:IsShown() and (not grouped or not f.isInEditMode or f:IsRangeCheckEnabled())
         e.hasText = f.StatusBar.TypeLabel:IsShown() or f.StatusBar.TimeLabel:IsShown()
         if e.visible then
             count = count + 1

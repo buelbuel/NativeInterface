@@ -72,8 +72,12 @@ test("saved group and preview survive drag, layout copy, rename and separate mod
     H.Fire("ADDON_LOADED","Blizzard_SwingTimer")
     assert(#H.lanes==3 and H.group.track.atlas=="UI-HUD-CoolDownManager-Bar-BG")
     H.frames[2].visibility=2
+    H.frames[2]:UpdateSystemSettingVisibility()
     for _,f in ipairs(H.frames) do f:SetIsInEditMode(true);f:HighlightSystem() end
+    local speeds=UnitAttackSpeed
+    UnitAttackSpeed=function() error("addon read attack speeds") end
     H.Drain()
+    UnitAttackSpeed=speeds
     assert(visibleTracks()==1 and not H.lanes[2].parent.shown and not H.frames[1].isHighlighted)
     assert(H.lanes[1].value>0 and H.frames[1].StatusBar.value==0)
     H.move(H.group,"Modern","TOP",88,-99)
@@ -109,6 +113,34 @@ test("style, direction, opacity and global disable remain independent",function(
     for _,f in ipairs(H.frames) do f:UpdateFrameState() end
     H.Drain()
     assert(not H.group.shown and visibleTracks()==0)
+end)
+test("restricted progress passes straight through and the marker still travels left",function()
+    H.Start()
+    H.Set("layout","rail")
+    H.Set("direction","remaining")
+    local source=H.frames[1].StatusBar
+    local restricted=setmetatable({restricted=true},{__sub=function() error("secret arithmetic") end})
+    source.Pip:Show()
+    source:SetValue(restricted)
+    source.TimeLabel:SetFormattedText("%.1f",1)
+    local b=H.lanes[1]
+    assert(b.value==restricted and b.reverse and b.children[1].points[1][1]=="LEFT")
+    source:SetValue(0.75)
+    source.TimeLabel:SetFormattedText("%.1f",0.5)
+    assert(b.value==0.25 and not b.reverse and b.children[1].points[1][1]=="RIGHT")
+end)
+test("managed exclusion recovers when a combat override resets it",function()
+    H.Start()
+    H.Set("layout","rail")
+    local f=H.frames[1]
+    H.combat=true
+    f:SetAlpha(1)
+    f.ignoreInLayout=false
+    H.Drain()
+    assert(not f.ignoreInLayout)
+    H.combat=false
+    H.Fire("PLAYER_REGEN_ENABLED")
+    assert(f.ignoreInLayout)
 end)
 if arg[1] then
     test("Forever mixin handles range, reset, expiry and first combat swing",function()

@@ -26,6 +26,7 @@ local function region(kind, parent)
     function f:SetPoint(...) table.insert(self.points,{...}) end
     function f:ClearAllPoints() self.points={};self.all=nil end
     function f:SetAllPoints(p) self.all=p end
+    function f:SetReverseFill(v) self.reverse=v end
     function f:SetValue(v) self.value=v end
     function f:GetValue() return self.value end
     function f:SetText(s) self.text=s end
@@ -57,6 +58,7 @@ function H.Reset()
     for _,name in ipairs(names) do _G[name]=nil end
     UIParent=region("Frame")
     NativeSwingTimerDB=nil
+    function issecretvalue(v) return type(v)=="table" and v.restricted==true end
     function InCombatLockdown() return H.combat end
     function GetTime() return H.clock end
     function UnitAttackSpeed() return H.speeds[1],H.speeds[2],H.speeds[3] end
@@ -150,7 +152,11 @@ function H.Native()
             function f:IsOutOfRange() return self.out end
             function f:SetOutOfRange(v) self.out=v; self:ApplyRangePresentation() end
             function f:ShouldHandleSwing() return self.visibility~=2 and H.speeds[i]~=nil end
-            function f:UpdateFrameState() self:SetShown(self.isInEditMode or H.enabled and self:ShouldHandleSwing()) end
+            function f:IsRangeCheckEnabled() return self.eligible end
+            function f:UpdateFrameState()
+                self.eligible=H.enabled and self:ShouldHandleSwing()
+                self:SetShown(self.isInEditMode or self.eligible)
+            end
             function f:SetIsInEditMode(v) self.isInEditMode=v;self:UpdateFrameState() end
         end
         f:UpdateFrameState()

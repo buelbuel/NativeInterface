@@ -20,7 +20,8 @@ one track. Main hand (amber), off hand (blue) and ranged (green) occupy
 different parts of the marker height so simultaneous swings stay distinct.
 Native titles become MH, OH and R on a shared row with optional native times.
 Native bevel, compact weapon texture and minimal line change the track.
-Single track always uses markers. Direction never changes countdown text.
+Single track always uses markers. Direction never changes countdown text. If progress is restricted,
+Remaining fills right to left to preserve marker direction without arithmetic.
 
 Installation: replace the old folder under _forever_/Interface/AddOns.
 Includes namespaced LibEditMode v20 with license. No NativeUI core required.
