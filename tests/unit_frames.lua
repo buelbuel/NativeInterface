@@ -1,6 +1,6 @@
 -- Lua-only regression tests of the addon, using Forever FrameXML field names.
 local addon = arg[1] or 'NativeSquareUnitFrames/NativeSquareUnitFrames.lua'
-local selected = assert(arg[2], 'pass a case: small_frames, indicators, classification, native_portrait_alpha, lifecycle')
+local selected = assert(arg[2], 'pass a case: endcaps, clipping, badge, small_frames, indicators, classification, native_portrait_alpha, lifecycle')
 local unpack = table.unpack or unpack
 local frames, timers = {}, {}
 local locked = false
@@ -16,6 +16,7 @@ local function region(name, parent, width, height, atlas)
 end
 function methods:GetParent() return self.parent end
 function methods:GetAtlas() return self.atlas end
+function methods:GetTextureFileID() return self.file end
 function methods:IsShown() return self.shown end
 function methods:Show() write(); self.shown=true end
 function methods:Hide() write(); self.shown=false end
@@ -31,6 +32,8 @@ function methods:SetColorTexture(...) write(); self.color={...} end
 function methods:SetVertexColor(...) self:SetColorTexture(...) end
 function methods:SetTexture(...) write(); self.texture={...} end
 function methods:SetDrawLayer(...) write(); self.layer={...} end
+function methods:SetSnapToPixelGrid(value) write(); self.snap=value end
+function methods:SetTexelSnappingBias(value) write(); self.bias=value end
 function methods:CreateMaskTexture() write(); return region('mask', self) end
 function methods:CreateTexture()
     write()
@@ -87,24 +90,48 @@ local function child(parent, key, w, h, atlas, relative)
     result:SetPoint('TOPLEFT', relative or parent, 'TOPLEFT', 1, -1)
     return result
 end
+local BASE_FILE, BASE_2X, BRONZE_FILE, BRONZE_2X = 4631591, 4642466, 8036204, 8036209
+local function centeredArt(tex, w, h, file, y)
+    tex:SetSize(w,h)
+    tex:ClearAllPoints()
+    tex:SetPoint('CENTER',tex.parent,'CENTER',0,y or 0)
+    tex.file=file
+    return tex
+end
 local function large(name, player)
     local f = region(name, nil, 232, 100)
     local prefix = player and 'Player' or 'Target'
-    local container = child(f, prefix..'FrameContainer')
-    local content = child(f, prefix..'FrameContent')
-    local main = child(content, prefix..'FrameContentMain')
+    local container = child(f, prefix..'FrameContainer',232,100)
+    local content = child(f, prefix..'FrameContent',232,100)
+    local main = child(content, prefix..'FrameContentMain',232,100)
+    for _,layer in ipairs({container,content,main}) do
+        layer:SetPoint('TOPLEFT',layer.parent,'TOPLEFT',0,0)
+    end
     local context = child(content, prefix..'FrameContentContextual')
     local portrait = child(container, player and 'PlayerPortrait' or 'Portrait', 60, 60)
-    child(container, 'FrameTexture', 232, 100, 'UI-HUD-UnitFrame-'..prefix..'-PortraitOn')
-    local bars = child(main, 'HealthBarsContainer', 124, 15)
-    child(bars, 'HealthBar', 124, 20)
-    local powerParent = player and child(main, 'ManaBarArea') or main
-    child(powerParent, 'ManaBar', 124, 10)
-    child(main, 'LevelBackgroundCircle', 21, 21)
-    child(main, 'LevelText', 16, 10, nil, main.LevelBackgroundCircle)
+    centeredArt(child(container, 'FrameTexture', nil, nil, 'UI-HUD-UnitFrame-'..prefix..'-PortraitOn'),
+        player and 198 or 192, player and 71 or 67, BASE_FILE)
+    local bars = child(main, 'HealthBarsContainer', player and 124 or 126, 15)
+    if player then
+        bars:SetPoint('TOPLEFT',main,'TOPLEFT',87,-46)
+    else
+        bars:ClearAllPoints()
+        bars:SetPoint('BOTTOMRIGHT',container,'LEFT',147,-9)
+    end
+    child(bars, 'HealthBar', bars.width, 20)
+    local powerParent = player and child(main, 'ManaBarArea',232,100) or main
+    local power=child(powerParent, 'ManaBar', player and 124 or 134, 10)
+    power:ClearAllPoints()
+    if player then power:SetPoint('TOPLEFT',main,'TOPLEFT',87,-61)
+    else power:SetPoint('TOPRIGHT',bars,'BOTTOMRIGHT',4,-1) end
+    local badge=child(main, 'LevelBackgroundCircle', 39, 39)
+    local level=child(main, 'LevelText', 16, 10, nil, badge)
+    level:ClearAllPoints()
+    level:SetPoint('CENTER',badge,'CENTER',0,-0.5)
     if player then
         child(container, 'VehicleFrameTexture').shown=false
-        child(container, 'AlternatePowerFrameTexture')
+        centeredArt(child(container, 'AlternatePowerFrameTexture', nil, nil,
+            'UI-HUD-UnitFrame-Player-PortraitOn-ClassResource'),198,74,BASE_FILE,-1.5).shown=false
         child(container, 'FrameFlash')
         child(main, 'StatusTexture')
         child(main, 'PvpBackgroundIcon', 21, 21)
@@ -122,7 +149,8 @@ local function large(name, player)
     else
         child(container, 'Flash')
         child(container, 'BossPortraitFrameTexture', 70, 70).shown=false
-        child(main, 'ReputationColor', 135, 20)
+        child(main, 'ReputationColor', 135, 18):ClearAllPoints()
+        main.ReputationColor:SetPoint('TOPRIGHT',main,'TOPRIGHT',-82,-26)
         child(context, 'NumericalThreat', 40, 20, nil, main.ReputationColor)
         child(context, 'HighLevelTexture', 15, 15, nil, main.LevelBackgroundCircle)
         child(context, 'RaidTargetIcon', 26, 26, nil, portrait)
@@ -149,7 +177,7 @@ local SMALL_ATLAS = 'UI-HUD-UnitFrame-TargetofTarget-PortraitOn'
 local function small(name)
     local frame = region(name, nil, 120, 49)
     child(frame, 'Portrait', 37, 37)
-    child(frame, 'FrameTexture', 120, 49, SMALL_ATLAS)
+    centeredArt(child(frame, 'FrameTexture', nil, nil, SMALL_ATLAS),120,49,BASE_FILE)
     child(frame, 'Name', 77, 12, nil, frame.Portrait)
     child(frame, 'HealthBar', 75, 11, nil, frame.Portrait)
     child(frame, 'ManaBar', 78, 7, nil, frame.HealthBar)
@@ -172,10 +200,107 @@ local function load()
 end
 local function clipped(tex) return next(tex.masks) ~= nil end
 local cases = {}
+-- A small rectangle solver for the native and addon anchor forms used here.
+local function isSide(p, side) return p:find(side,1,true) ~= nil end
+local function fraction(p, near, far)
+    if isSide(p,near) then return 0 end
+    if isSide(p,far) then return 1 end
+    return 0.5
+end
+local function axis(widget, xy)
+    local near,far,size,offset = 'LEFT','RIGHT',widget.width,4
+    if xy=='y' then near,far,size,offset = 'BOTTOM','TOP',widget.height,5 end
+    local k, coord
+    for _,p in ipairs(widget.points) do
+        local low,high=axis(p[2],xy)
+        local at=fraction(p[3],near,far)
+        local here=fraction(p[1],near,far)
+        local dest=low+(high-low)*at+p[offset]
+        if k and k~=here then size=(dest-coord)/(here-k) end
+        k,coord=here,dest
+    end
+    local low = k and coord-k*size or 0
+    return low,low+size
+end
+local function assertCap(owner, art, left, cut, top, bottom)
+    local outer, highlight, inner = unpack(owner.textures)
+    local origin=axis(art,'x')
+    local _, ceiling=axis(art,'y')
+    local seam=origin+cut
+    for i,strip in ipairs({outer, highlight, inner}) do
+        local lo, hi=axis(strip,'y')
+        assert(lo==ceiling-bottom and hi==ceiling-top, owner.name..': cap protrudes beyond its atlas rails')
+        lo,hi=axis(strip,'x')
+        local widths={0,1,3,4}
+        local near,far=widths[i],widths[i+1]
+        assert(lo==seam+(left and near or -far) and hi==seam+(left and far or -near),
+            owner.name..': bevel bands must abut and mirror from the cut')
+    end
+end
+function cases.endcaps()
+    local playerArt=centeredArt(pc.FrameTexture,198,71,BRONZE_FILE)
+    local targetArt=centeredArt(tc.FrameTexture,194,68,BRONZE_FILE)
+    load()
+    assertCap(pc,playerArt,true,68,12.5,58)
+    assertCap(tc,targetArt,false,128,9,54.5)
+    local classArt=centeredArt(pc.AlternatePowerFrameTexture,198,74,BRONZE_2X,-1.5)
+    pc.FrameTexture:Hide()
+    classArt:Show()
+    PlayerFrame_UpdateArt(p)
+    drain()
+    assertCap(pc,classArt,true,68,12.5,69)
+    for _,layer in ipairs({classArt,pc.FrameFlash,pm.StatusTexture}) do
+        assert(axis(assert(next(layer.masks)),'x')==axis(classArt,'x')+68)
+    end
+    centeredArt(tc.FrameTexture,192,67,BASE_2X)
+    t:CheckClassification('UI-HUD-UnitFrame-Target-Rare-PortraitOn')
+    drain()
+    assertCap(tc,targetArt,false,126,23,55.5)
+end
+function cases.clipping()
+    local art=centeredArt(tc.FrameTexture,194,68,BRONZE_FILE)
+    load()
+    local function checkCut(x)
+        for _,layer in ipairs({art,tc.Flash,tm.ReputationColor}) do
+            local mask=assert(next(layer.masks), layer.name..' leaks into the portrait')
+            local _,right=axis(mask,'x')
+            assert(right==axis(art,'x')+x, layer.name..' is not clipped at the bevel')
+        end
+    end
+    checkCut(128)
+    centeredArt(art,163,57,BRONZE_FILE)
+    t:CheckClassification('UI-HUD-UnitFrame-Target-MinusMob-PortraitOn')
+    drain()
+    checkCut(108)
+    assertCap(tc,art,false,108,8,46)
+    t:CheckClassification('unknown')
+    drain()
+    assert(not clipped(art) and not clipped(tm.ReputationColor) and tc.Portrait:IsShown())
+end
+function cases.badge()
+    load()
+    for _,sample in ipairs({{pc,pm,true},{tc,tm,false},{fc,fm,false}}) do
+        local side,main,left=unpack(sample)
+        local cap=side.textures[1]
+        local cx1,cx2=axis(cap,'x')
+        local cy1,cy2=axis(cap,'y')
+        local badge=main.LevelBackgroundCircle
+        local x1,x2=axis(badge,'x')
+        local y1,y2=axis(badge,'y')
+        assert(left and x2==cx1+6 or not left and x1==cx2-6, 'opaque rim must overlap the bevel past the atlas padding')
+        assert(y1+y2==cy1+cy2, 'level badge must be centered on the bevel')
+        assert(main.LevelText.points[1][2]==badge and main.LevelText.points[1][5]==-0.5,
+            'native level text must follow with its original offset')
+    end
+    assert(tx.HighLevelTexture.points[1][2]==tm.LevelBackgroundCircle, 'native skull left behind')
+end
 function cases.small_frames()
     local originalPetBarPoint=PetFrameHealthBar.points[1]
     local originalToTBarPoint=t.totFrame.HealthBar.points[1]
+    PetFrameTexture.file=BRONZE_FILE
     load()
+    assertCap(PetFrame,PetFrameTexture,true,44,5,38)
+    assertCap(t.totFrame,t.totFrame.FrameTexture,true,46,16,36)
     assert(not PetPortrait:IsShown(), 'pet portrait is still visible')
     assert(not t.totFrame.Portrait:IsShown() and not f.totFrame.Portrait:IsShown(), 'target-of-target portrait is still visible')
     assert(clipped(PetFrameTexture) and clipped(PetFrameFlash) and clipped(PetAttackModeTexture), 'pet artwork or status overlay not clipped')

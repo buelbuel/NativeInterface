@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: NativeSwingTimer
-## Notes: Minimal player weapon swing countdown bars using Forever events.
-## Version: 0.1.1
-## SavedVariables: NativeSwingTimerDB
+## Notes: Bronze visual skin for Forever's native swing timer.
+## Version: 0.2.0
+## OptionalDeps: Blizzard_SwingTimer
 NativeSwingTimer.lua
