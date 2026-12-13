@@ -1,5 +1,12 @@
-NativeCleanDamageMeter 0.3.0 | WoW Forever 16001
+NativeCleanDamageMeter 0.4.0 | WoW Forever 16001
 
-Skins Blizzard's own damage meter; no independent data or settings. Retains the native header atlas, class colors, entry styles (including Bordered, which uses the Personal Resource Display track), sizing, opacity, sessions and breakdowns. Choose Bordered in native Edit Mode for the PRD-like rows. Removes the previous flat row overrides, adds text shadows and keeps a compact matte window body. Native resize hit areas remain full size while the handle artwork is smaller.
+Enable Blizzard's damage meter and use native Edit Mode for dimensions,
+position, transparency, text scale, row height and spacing. Try Bordered
+for the Personal Resource Display track or Thin for separate text and fill.
+The compact header, shadowed type, closer name/value spacing and shading
+follow session and spell rows. The small resize grip follows the outer
+corner of the breakdown. Its original 60 x 60 hit area remains intact.
 
-No dependencies, saved variables or polling. Requires live testing of native styles, resize and breakdowns, and small header sizes.
+No saved settings, data collection or polling. Blizzard controls sessions,
+colors, values, menus and clicks. From the repository root run
+lua NativeCleanDamageMeter/tests/test_skin.lua. See README.md for live checks.

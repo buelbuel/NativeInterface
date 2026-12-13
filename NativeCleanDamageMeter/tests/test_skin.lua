@@ -3,8 +3,15 @@
 local cases = {}
 local eventFrame
 
+function CreateColor(...) return {...} end
+ScrollUtil = {AddAcquiredFrameCallback=function(box,cb) box.acquired=cb end}
 local function texture()
     local t = { alpha = 1, points = {}, shown = true }
+    function t:SetTexture(path) self.path=path end
+    function t:SetGradient(...) self.gradient={...} end
+    function t:SetAllPoints(parent) self.all=parent end
+    function t:SetShadowColor(...) self.shadow={...} end
+    function t:SetShadowOffset(...) self.offset={...} end
     function t:SetColorTexture(...) self.color = {...}; self.colorWrites = (self.colorWrites or 0) + 1; self.atlas = nil end
     function t:SetAtlas(a) self.atlas = a; self.atlasWrites = (self.atlasWrites or 0) + 1 end
     function t:SetSize(w,h) self.width,self.height=w,h end
@@ -34,15 +41,19 @@ end
 local function entryRow()
     local bg = texture()
     local edge = texture()
-    local function label()
-        return {SetShadowColor=function(self, ...) self.shadow={...} end,
-            SetShadowOffset=function(self, ...) self.offset={...} end}
-    end
-    local bar = { Background = bg, BackgroundEdge = edge, Name=label(), Value=label(),
+    local bar = { Background = bg, BackgroundEdge = edge, Name=texture(), Value=texture(),
         barTexture="UI-HUD-CoolDownManager-Bar" }
+    function bar:GetStatusBarTexture() return bg end
+    function bar:CreateTexture()
+        assert(not self.shade,"pooled row duplicated its overlay")
+        self.shade=texture()
+        return self.shade
+    end
     function bar:SetStatusBarTexture(tex) self.barTexture = tex end
     local e = { StatusBar = bar }
     function e:UpdateStyle()
+        bar.Name:ClearAllPoints()
+        bar.Name:SetPoint("RIGHT",bar.Value,"LEFT",-25,0)
         bg:SetAtlas("ui-damagemeters-bar-shadowbg")
         edge:Show()
     end
@@ -51,6 +62,10 @@ end
 
 local function window(alpha)
     local w = { Header = texture(), strokes = {}, scripts = {}, entries = {} }
+    w.Header.atlas="ui-damagemeters-header-bar"
+    w.SessionTimer=texture()
+    w.SessionDropdown={SessionName=texture()}
+    w.DamageMeterTypeDropdown={TypeName=texture()}
     local container = { Background = texture(), strokes = {}, ResizeButton = resizeButton(), LocalPlayerEntry = entryRow() }
     function container:CreateTexture()
         local t = texture()
@@ -72,10 +87,12 @@ local function window(alpha)
         self.strokes[#self.strokes + 1] = t
         return t
     end
-    function sourceWin:Refresh() end
+    function sourceWin:IsRightSide() return self.right end
+    function sourceWin:AnchorToSessionWindow(right) self.right=right end
     container.SourceWindow = sourceWin
     w.MinimizeContainer = container
     local body = w.MinimizeContainer.Background
+    function w:UpdateBackground(a) body:SetAlpha(a) end
     body.alpha = alpha
     -- The Blizzard XML anchors this texture to its container's corners.
     body:SetPoint('TOPLEFT', w.MinimizeContainer, 'TOPLEFT', 0, 0)
@@ -142,7 +159,7 @@ function cases.compact_header()
     local w = window(1)
     start({w})
     assert(w.Header.height < 32 and w.Header.height >= 24, 'header should reclaim vertical space without crowding controls')
-    assert(w.Header.atlas == "ui-damagemeters-header-bar" and #w.strokes == 0, 'header should retain native artwork')
+    assert(w.Header.atlas == "ui-damagemeters-header-bar" and #w.strokes == 1, 'header should retain native artwork')
     assert(#w.MinimizeContainer.strokes == 3, 'body should have 3 outer border strokes that collapse on minimize')
 end
 
@@ -150,12 +167,12 @@ function cases.late_window_reuses_skin()
     start()
     local w = window(0.4)
     DamageMeter:SetupSessionWindow(2, w)
-    assert(w.Header.atlas and #w.strokes == 0, 'new session window was not skinned')
+    assert(w.Header.atlas and #w.strokes == 1, 'new session window was not skinned')
     w:SetStyle('Compact')
     w.MinimizeContainer.Background:SetAlpha(0.12)
     DamageMeter:SetupSessionWindow(2, w)
     eventFrame.OnEvent(eventFrame, 'PLAYER_ENTERING_WORLD')
-    assert(w.Header.atlasWrites == 1 and #w.strokes == 0, 'native setup or style change reapplied an unchanged skin')
+    assert(not w.Header.atlasWrites and #w.strokes == 1, 'native setup or style change reapplied an unchanged skin')
     assert(w.style == 'Compact' and w.MinimizeContainer.Background:GetAlpha() == 0.12)
 end
 
@@ -177,6 +194,36 @@ function cases.native_row_styles_and_resize_hit_areas_survive_skin()
     assert(src.Background.color and #src.strokes == 4)
     assert(src.ResizeButton.width == 60 and src.ResizeButton.normal.width == 14)
     assert(src.spellEntry.StatusBar.barTexture == "UI-HUD-CoolDownManager-Bar")
+end
+
+function cases.source_reflow_and_acquisition()
+    local w=window(0.7)
+    start({w})
+    local src=w.MinimizeContainer.SourceWindow
+    local button=src.ResizeButton
+    src:AnchorToSessionWindow(false)
+    assert(button.normal.points[1][1]=="BOTTOMLEFT" and button.pushed.points[1][4]>0)
+    src:AnchorToSessionWindow(true)
+    assert(button.normal.points[1][1]=="BOTTOMRIGHT" and #button.points==0)
+    local row=entryRow()
+    local box=src.ScrollBox
+    box:acquired(row)
+    row:UpdateStyle()
+    box:acquired(row)
+    local bar=row.StatusBar
+    local right=bar.Name.points[#bar.Name.points]
+    assert(right[2]==bar.Value and right[4]==-8)
+    assert(bar.shade.gradient and bar.shade.all==bar and bar.Value.shadow)
+end
+
+function cases.chrome_respects_background_slider()
+    local w=window(0.3)
+    start({w})
+    assert(w.SessionTimer.shadow and w.SessionDropdown.SessionName.shadow)
+    for _,alpha in ipairs({0,0.65,1}) do
+        w:UpdateBackground(alpha)
+        for _,edge in ipairs(w.MinimizeContainer.strokes) do assert(edge.alpha==alpha) end
+    end
 end
 
 local selected = arg[1]

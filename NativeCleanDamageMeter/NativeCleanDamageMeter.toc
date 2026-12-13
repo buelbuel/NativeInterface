@@ -1,5 +1,5 @@
 ## Interface: 16001
 ## Title: NativeCleanDamageMeter
 ## Notes: Compact native-style skin for Forever's native damage meter.
-## Version: 0.3.0
+## Version: 0.4.0
 NativeCleanDamageMeter.lua
