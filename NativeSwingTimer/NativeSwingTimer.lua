@@ -27,9 +27,17 @@ local function Layout()
     end
     frame:SetHeight(math.max(H,n*(H+GAP)-GAP)); frame:SetShown(n>0)
 end
+local function StopBar(b)
+    b.finish=nil; b:Hide()
+end
 local function StopAll()
-    for _,b in pairs(bars) do b.finish=nil; b:Hide() end
-    frame:SetScript("OnUpdate",nil); if not preview then frame:Hide() end
+    for _,b in pairs(bars) do StopBar(b) end
+    frame:SetScript("OnUpdate",nil); frame:Hide()
+end
+local function RefreshAfterStop()
+    Layout()
+    for _,b in pairs(bars) do if b.finish then return end end
+    frame:SetScript("OnUpdate",nil)
 end
 local elapsed=0
 local function Tick(_,dt)
@@ -38,7 +46,7 @@ local function Tick(_,dt)
     for _,kind in ipairs(order) do local b=bars[kind]
         if b.finish then
             local left=b.finish-now
-            if left<=0 then b.finish=nil; if not preview then b:Hide(); changed=true else b:SetValue(1) end
+            if left<=0 then StopBar(b); changed=true
             else b:SetValue(left); active=true end
         end
     end
@@ -52,16 +60,47 @@ local function Start(duration,kind)
     if not bar:IsShown() then bar:Show(); Layout() end
     if not frame:GetScript("OnUpdate") then elapsed=0; frame:SetScript("OnUpdate",Tick) end
 end
+-- Match Blizzard's weapon-change behavior for running bars only. A speed event
+-- provides a new weapon period, not the remaining time of an in-flight swing.
+local function SyncEquipped(restart)
+    if not frame:GetScript("OnUpdate") or type(UnitAttackSpeed)~="function" then return end
+    local speeds={UnitAttackSpeed("player")}
+    local cleared=false
+    for i,kind in ipairs(order) do
+        local b,speed=bars[kind],speeds[i]
+        if b.finish and not (issecretvalue and issecretvalue(speed)) then
+            -- Off-hand and ranged returns are nullable when that weapon is absent.
+            if kind~=enum.MainHand and (speed==nil or (type(speed)=="number" and speed<=0)) then
+                StopBar(b); cleared=true
+            elseif restart and IsPublicNumber(speed) then
+                Start(speed,kind)
+            end
+        end
+    end
+    if cleared then RefreshAfterStop() end
+end
 local eventFrame=CreateFrame("Frame")
 eventFrame:SetScript("OnEvent",function(_,event,...)
+    if preview and event~="PLAYER_LOGIN" then return end
     if event=="PLAYER_SWING" then Start(...)
+    elseif event=="WEAPON_SLOT_CHANGED" then SyncEquipped(true)
+    elseif event=="UNIT_ATTACK_SPEED" or event=="UNIT_INVENTORY_CHANGED" then
+        if (...)=="player" then SyncEquipped(false) end
+    elseif event=="PLAYER_LEAVE_COMBAT" then
+        StopBar(bars[enum.MainHand]); StopBar(bars[enum.OffHand]); RefreshAfterStop()
+    elseif event=="STOP_AUTOREPEAT_SPELL" then
+        StopBar(bars[enum.Ranged]); RefreshAfterStop()
     elseif event=="PLAYER_LOGIN" then
         local db=NativeSwingTimerDB
         if type(db)~="table" then db={}; NativeSwingTimerDB=db end
         if type(db.x)=="number" and type(db.y)=="number" then frame:ClearAllPoints(); frame:SetPoint("CENTER",UIParent,"CENTER",db.x,db.y) end
-    elseif not preview then StopAll() end
+    elseif event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_DEAD" or event=="PLAYER_REGEN_ENABLED" then
+        StopAll()
+    end
 end)
-for _,e in ipairs({"PLAYER_SWING","PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_DEAD","PLAYER_REGEN_ENABLED"}) do eventFrame:RegisterEvent(e) end
+for _,e in ipairs({"PLAYER_SWING","PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_DEAD","PLAYER_REGEN_ENABLED","PLAYER_LEAVE_COMBAT","WEAPON_SLOT_CHANGED","STOP_AUTOREPEAT_SPELL"}) do eventFrame:RegisterEvent(e) end
+eventFrame:RegisterUnitEvent("UNIT_ATTACK_SPEED","player")
+eventFrame:RegisterUnitEvent("UNIT_INVENTORY_CHANGED","player")
 frame:RegisterForDrag("LeftButton"); frame:EnableMouse(false)
 frame:SetScript("OnDragStart",function(self) if preview and not InCombatLockdown() then self:StartMoving() end end)
 frame:SetScript("OnDragStop",function(self)
@@ -72,7 +111,7 @@ SLASH_NATIVESWINGTIMER1="/nst"
 SlashCmdList.NATIVESWINGTIMER=function(msg)
     if InCombatLockdown() then print("Native Swing Timer: adjust out of combat."); return end
     if msg=="unlock" then
-        preview=true; frame:EnableMouse(true)
+        StopAll(); preview=true; frame:EnableMouse(true)
         for _,kind in ipairs(order) do local b=bars[kind]; b:SetMinMaxValues(0,1); b:SetValue(0.7); b:Show() end; Layout()
         print("Native Swing Timer: drag the bars, then /nst lock.")
     elseif msg=="lock" then preview=false; frame:EnableMouse(false); StopAll()

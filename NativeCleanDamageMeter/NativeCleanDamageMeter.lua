@@ -10,22 +10,23 @@ local function Stroke(parent,relative,point,y,r,g,b)
     t:SetHeight(1); return t
 end
 local function Skin(window)
-    if not window or not window.Header then return end
-    local body=window.MinimizeContainer and window.MinimizeContainer.Background
+    if not window or skinned[window] or not window.Header then return end
+    local container=window.MinimizeContainer
+    local body=container and container.Background
     if not body then return end
-    local first=not skinned[window]
-    local alpha=body:GetAlpha()
-    -- Keep native transparency setting; only replace the busy atlas with a flat color.
-    body:SetColorTexture(0.055,0.048,0.038,1); body:SetAlpha(alpha)
-    window.Header:SetColorTexture(0.09,0.073,0.05,1)
-    if first then
-        skinned[window]=true
-        Stroke(window,window.Header,"TOP",0,0.53,0.38,0.20)
-        Stroke(window,window.Header,"BOTTOM",0,0.34,0.24,0.12)
-        -- Keep session/type/settings/minimize controls, rows and breakdowns completely native.
-        if type(window.SetStyle)=="function" then hooksecurefunc(window,"SetStyle",Skin) end
-        window:HookScript("OnShow",Skin)
-    end
+    skinned[window]=true
+
+    -- FrameXML uses the header's bottom edge to place the scroll box. Keep
+    -- the native controls anchored at the top and give the rows three more pixels.
+    local header=window.Header
+    header:SetHeight(29)
+    header:SetColorTexture(0.09,0.073,0.05,1)
+    body:SetColorTexture(0.055,0.048,0.038,1)
+    body:ClearAllPoints()
+    body:SetPoint("TOPLEFT",header,"BOTTOMLEFT",0,0)
+    body:SetPoint("BOTTOMRIGHT",container,"BOTTOMRIGHT",0,0)
+    Stroke(window,header,"TOP",0,0.53,0.38,0.20)
+    Stroke(window,header,"BOTTOM",0,0.34,0.24,0.12)
 end
 local function Install()
     local owner=DamageMeter

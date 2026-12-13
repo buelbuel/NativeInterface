@@ -2,7 +2,12 @@
 local events = CreateFrame("Frame")
 local records = setmetatable({}, {__mode="k"})
 local hooked = setmetatable({}, {__mode="k"})
-local globalHooks = {}
+local playerArtHooked = false
+local function PublicAtlas(texture)
+    local atlas = texture and texture:GetAtlas()
+    if issecretvalue and issecretvalue(atlas) then return end
+    return atlas
+end
 local pending, dirty = false, false
 local unpack = unpack or table.unpack
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -26,18 +31,21 @@ local function SetClipped(record, texture, clip)
     local state = record.masks[texture]
     if clip then
         if not state then
-            local parent = texture:GetParent()
-            local mask = parent:CreateMaskTexture(nil, "ARTWORK")
-            mask:SetTexture(WHITE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-            local frame, bars = record.frame, record.bars
-            if record.player then
-                mask:SetPoint("TOPLEFT", bars, "LEFT", 0, 100)
-                mask:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 24, -24)
-            else
-                mask:SetPoint("TOPRIGHT", bars, "RIGHT", 0, 100)
-                mask:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", -24, -24)
+            if not record.mask then
+                local parent = texture:GetParent()
+                local mask = parent:CreateMaskTexture(nil, "ARTWORK")
+                mask:SetTexture(WHITE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                local frame = record.frame
+                if record.player then
+                    mask:SetPoint("TOPLEFT", record.power, "LEFT", 0, 100)
+                    mask:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 24, -24)
+                else
+                    mask:SetPoint("TOPRIGHT", record.power, "RIGHT", 0, 100)
+                    mask:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", -24, -24)
+                end
+                record.mask = mask
             end
-            state = {mask=mask, applied=false}
+            state = {mask=record.mask, applied=false}
             record.masks[texture] = state
         end
         if not state.applied then
@@ -84,29 +92,47 @@ end
 
 -- The combined native atlas has no border on the side that met the portrait.
 -- Add a three-line bronze end cap, matching its dark/light/dark bevel.
-local EDGE = {{0.20,0.12,0.06},{0.73,0.55,0.32},{0.34,0.23,0.12}}
-local function FinishEdge(record, container, short)
+local EDGE = {0.20,0.12,0.06,1}
+local INNER = {0.34,0.23,0.12,1}
+local HIGHLIGHT = {
+    bronze={0.63,0.45,0.26,1}, gold={0.88,0.68,0.35,1},
+    silver={0.74,0.74,0.75,1}, boss={1.0,0.78,0.40,1},
+}
+local CLASS_EDGE = {
+    ["UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold"] = "gold",
+    ["UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold-Winged"] = "boss",
+    ["UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Silver-Winged"] = "silver",
+}
+local function FinishEdge(record, container, short, style)
     local side=record.player and "LEFT" or "RIGHT"
-    local direction=record.player and 1 or -1
+    local sign=record.player and -1 or 1
     if not record.edge then
         record.edge={}
-        for i,color in ipairs(EDGE) do
-            local t=container:CreateTexture(nil,"BACKGROUND",nil,4)
-            t:SetColorTexture(color[1],color[2],color[3],1)
-            t:SetWidth(1)
+        for i=1,3 do
+            local t=container:CreateTexture(nil,"ARTWORK",nil,2)
+            t:SetWidth(i==2 and 2 or 1)
             record.edge[i]=t
         end
+        record.edge[1]:SetColorTexture(unpack(EDGE))
+        record.edge[3]:SetColorTexture(unpack(INNER))
+    end
+    style = style or "bronze"
+    if record.edgeStyle ~= style then
+        record.edge[2]:SetColorTexture(unpack(HIGHLIGHT[style]))
+        record.edgeStyle = style
     end
     if record.shortEdge~=short then
         for i,t in ipairs(record.edge) do
-            local x=(i-2)*direction
+            local x=(i-1)*-sign + sign*2 + (short and 4 or 0)
+            local top = record.compact and (record.bars:GetHeight()+11) or (record.bars:GetHeight()+21)
+            local lower = short and record.bars or record.power
             t:ClearAllPoints()
-            t:SetPoint("TOP"..side,record.bars,"TOP"..side,x,18)
-            t:SetPoint("BOTTOM"..side,record.bars,"BOTTOM"..side,x,short and -2 or -12)
+            t:SetPoint("BOTTOM"..side,lower,"BOTTOM"..side,x,-2)
+            t:SetPoint("TOP"..side,lower,"TOP"..side,x,short and 21 or top)
         end
         record.shortEdge=short
     end
-    for _,t in ipairs(record.edge) do t:Show() end
+    for _,t in ipairs(record.edge) do if not t:IsShown() then t:Show() end end
 end
 
 local function PlaceIndicators(record, main, context)
@@ -121,31 +147,54 @@ local function PlaceIndicators(record, main, context)
     Move(record,level,"CENTER",badge,"CENTER",0,0)
     if not context then return end
     if player then
-        -- Rest and combat are mutually exclusive in native PlayerFrame_UpdateStatus.
-        Move(record,context.PlayerRestLoop,"BOTTOM",badge,"TOP",0,0)
-        Move(record,context.AttackIcon,"BOTTOM",badge,"TOP",0,1)
+        -- Move the flipbook texture, not its full-size animation container.
+        local rest=context.PlayerRestLoop and context.PlayerRestLoop.RestTexture
+        Move(record,rest,"BOTTOMLEFT",b,"TOPLEFT",0,22)
+        Move(record,context.AttackIcon,"BOTTOMLEFT",b,"TOPLEFT",4,22)
         local hit=main.HitIndicator and main.HitIndicator.HitText
-        Move(record,hit,"BOTTOM"..side,b,"TOP"..side,0,20)
-        Move(record,context.ReadyCheck,"BOTTOM",b,"TOP",0,18)
+        Move(record,hit,"BOTTOM",b,"TOP",0,54)
+        Move(record,context.ReadyCheck,"BOTTOMLEFT",b,"TOPRIGHT",2,23)
+        Move(record,context.LeaderIcon,"BOTTOMLEFT",b,"TOPLEFT",32,21)
+        Move(record,context.GuideIcon,"BOTTOMLEFT",b,"TOPLEFT",32,21)
+        Move(record,context.GroupIndicator,"BOTTOMRIGHT",b,"TOPRIGHT",0,21)
+        Move(record,context.RoleIcon,"TOPLEFT",b,"TOPRIGHT",5,19)
         Move(record,main.PvpBackgroundIcon,"TOP",badge,"BOTTOM",0,-2)
+        Move(record,context.PvpTimerText,"TOP",main.PvpBackgroundIcon,"BOTTOM",0,-1)
         Move(record,context.PVPIcon,"CENTER",main.PvpBackgroundIcon,"CENTER",0,0)
         Move(record,context.PrestigePortrait,"CENTER",main.PvpBackgroundIcon,"CENTER",0,0)
     else
-        Move(record,context.RaidTargetIcon,"BOTTOM",b,"TOP",0,18)
+        Move(record,context.HighLevelTexture,"CENTER",badge,"CENTER",0,0)
+        Move(record,context.RaidTargetIcon,"BOTTOMRIGHT",b,"TOPRIGHT",-40,22)
         Move(record,context.BossIcon,"BOTTOM",badge,"TOP",0,1)
         Move(record,context.QuestIcon,"BOTTOM",badge,"TOP",0,1)
+        Move(record,context.LeaderIcon,"BOTTOMLEFT",b,"TOPLEFT",0,21)
+        Move(record,context.GuideIcon,"BOTTOMLEFT",b,"TOPLEFT",0,21)
+        Move(record,context.NumericalThreat,"BOTTOM",b,"TOPLEFT",31,22)
         Move(record,context.PvpBackgroundIcon,"TOP",badge,"BOTTOM",0,-2)
         Move(record,context.PvpIcon,"CENTER",context.PvpBackgroundIcon,"CENTER",0,0)
         Move(record,context.PrestigePortrait,"CENTER",context.PvpBackgroundIcon,"CENTER",0,0)
         Move(record,context.PetBattleIcon,"BOTTOM",badge,"TOP",0,1)
-        Move(record,context.PingIconFrame,"BOTTOM"..facing,b,"TOP"..side,sign*2,18)
+        Move(record,context.PingIconFrame,"BOTTOMRIGHT",b,"TOPRIGHT",0,22)
+    end
+end
+
+-- TargetFrame writes portrait alpha during aura and target changes. Visibility is
+-- independent of those fades and leaves Blizzard's native alpha untouched.
+local function HidePortrait(record, portrait)
+    if portrait:IsShown() then
+        portrait:Hide()
+        record.portrait = portrait
     end
 end
 
 local function Restore(record)
     if not record then return end
+    if record.portrait then
+        record.portrait:Show()
+        record.portrait = nil
+    end
     RestorePositions(record)
-    if record.edge then for _,t in ipairs(record.edge) do t:Hide() end end
+    if record.edge then for _,t in ipairs(record.edge) do if t:IsShown() then t:Hide() end end end
     for texture in pairs(record.hidden) do SetHidden(record, texture, false) end
     for texture in pairs(record.masks) do SetClipped(record, texture, false) end
 end
@@ -157,17 +206,25 @@ local function ApplyFrame(frame, player)
     local main = content and (player and content.PlayerFrameContentMain or content.TargetFrameContentMain)
     local context = content and (player and content.PlayerFrameContentContextual or content.TargetFrameContentContextual)
     local bars = main and main.HealthBarsContainer
+    local manaArea = main and (player and main.ManaBarArea or main)
+    local power = manaArea and manaArea.ManaBar
     local portrait = c and (player and c.PlayerPortrait or c.Portrait)
     local art = c and c.FrameTexture
-    if not (c and bars and portrait and art and art.AddMaskTexture and c.CreateMaskTexture) then return end
+    if not (c and bars and power and portrait and art) then return end
     local record = records[frame]
-    -- Vehicles and unrelated portrait-off layouts retain their own artwork.
-    local atlas = art:GetAtlas()
-    local ordinary = type(atlas)=="string" and atlas:lower():find("portraiton",1,true) ~= nil
-    if player and (frame.unit=="vehicle" or frame.state=="vehicle" or (c.VehicleFrameTexture and c.VehicleFrameTexture:IsShown())) then ordinary=false end
+    -- Leave vehicle and unfamiliar layouts alone instead of assuming the same cut.
+    local atlas = PublicAtlas(art)
+    local short = atlas == "UI-HUD-UnitFrame-Target-MinusMob-PortraitOn"
+    local ordinary
+    if player then
+        ordinary = atlas == "UI-HUD-UnitFrame-Player-PortraitOn" and frame.state ~= "vehicle"
+            and not (c.VehicleFrameTexture and c.VehicleFrameTexture:IsShown())
+    else
+        ordinary = short or atlas == "UI-HUD-UnitFrame-Target-PortraitOn" or atlas == "UI-HUD-UnitFrame-Target-Rare-PortraitOn"
+    end
     if not ordinary then Restore(record); return end
     if not record then
-        record = {frame=frame, bars=bars, player=player, hidden={}, masks={}, positions={}}
+        record = {frame=frame, bars=bars, power=power, player=player, hidden={}, masks={}, positions={}}
         records[frame] = record
     end
     SetClipped(record, art, true)
@@ -184,10 +241,39 @@ local function ApplyFrame(frame, player)
         -- and the level/skull display remain under Blizzard's control.
         SetHidden(record, c.BossPortraitFrameTexture, true)
     end
-    SetHidden(record, portrait, true)
-    local short = (not player and atlas:lower():find("minusmob",1,true) ~= nil) or false
-    FinishEdge(record,c,short)
+    HidePortrait(record, portrait)
+    local style
+    if not player then
+        local dragon = c.BossPortraitFrameTexture
+        if dragon and dragon:IsShown() then style = CLASS_EDGE[PublicAtlas(dragon)] end
+    end
+    FinishEdge(record,c,short,style)
     PlaceIndicators(record,main,context)
+end
+
+local function ApplySmall(frame, pet)
+    if not frame then return end
+    local art = pet and PetFrameTexture or frame.FrameTexture
+    local bars = pet and PetFrameHealthBar or frame.HealthBar
+    local power = pet and PetFrameManaBar or frame.ManaBar
+    if not (art and bars and power and frame.Portrait) then return end
+    local record = records[frame]
+    if PublicAtlas(art) ~= "UI-HUD-UnitFrame-TargetofTarget-PortraitOn" or (pet and PlayerFrame and PlayerFrame.state == "vehicle") then
+        Restore(record)
+        return
+    end
+    if not record then
+        record = {frame=frame, bars=bars, power=power, player=true, compact=true, hidden={}, masks={}, positions={}}
+        records[frame] = record
+    end
+    HidePortrait(record, frame.Portrait)
+    SetClipped(record, art, true)
+    if pet then
+        SetClipped(record, PetFrameFlash, true)
+        SetClipped(record, PetAttackModeTexture, true)
+        Move(record, PetHitIndicator, "BOTTOM", bars, "TOP", 0, 15)
+    end
+    FinishEdge(record, frame, false)
 end
 
 local function Apply()
@@ -197,6 +283,9 @@ local function Apply()
     ApplyFrame(PlayerFrame,true)
     ApplyFrame(TargetFrame,false)
     ApplyFrame(FocusFrame,false)
+    ApplySmall(PetFrame, true)
+    ApplySmall(TargetFrame and TargetFrame.totFrame)
+    ApplySmall(FocusFrame and FocusFrame.totFrame)
 end
 local function Queue()
     if InCombatLockdown() then dirty=true; return end
@@ -205,23 +294,20 @@ end
 local function HookFrame(frame)
     if not frame or hooked[frame] then return end
     hooked[frame]=true
-    frame:HookScript("OnShow",Queue)
     if type(frame.CheckClassification)=="function" then hooksecurefunc(frame,"CheckClassification",Queue) end
-    if type(frame.UpdateSystemSetting)=="function" then hooksecurefunc(frame,"UpdateSystemSetting",Queue) end
 end
 local function Install()
-    HookFrame(PlayerFrame); HookFrame(TargetFrame); HookFrame(FocusFrame)
-    for _,name in ipairs({"PlayerFrame_UpdateArt","PlayerFrame_ToPlayerArt","PlayerFrame_ToVehicleArt"}) do
-        if not globalHooks[name] and type(_G[name])=="function" then
-            hooksecurefunc(name,Queue); globalHooks[name]=true
-        end
+    HookFrame(TargetFrame); HookFrame(FocusFrame)
+    if not playerArtHooked and type(PlayerFrame_UpdateArt)=="function" then
+        hooksecurefunc("PlayerFrame_UpdateArt",Queue)
+        playerArtHooked=true
     end
 end
-events:SetScript("OnEvent",function(_,event,unit)
-    if event=="UNIT_PORTRAIT_UPDATE" and unit~="player" and unit~="target" and unit~="focus" then return end
+events:SetScript("OnEvent",function(_,event)
     if event=="PLAYER_REGEN_ENABLED" then if dirty then Queue() end; return end
-    Install(); Queue()
+    if event=="PLAYER_LOGIN" or event=="PLAYER_ENTERING_WORLD" then Install() end
+    Queue()
 end)
-for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","PLAYER_REGEN_ENABLED","EDIT_MODE_LAYOUTS_UPDATED","UNIT_PORTRAIT_UPDATE"}) do
+for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_ENABLED","EDIT_MODE_LAYOUTS_UPDATED"}) do
     events:RegisterEvent(event)
 end

@@ -1,7 +1,9 @@
-NativeSquareUnitFrames 0.4.0 | WoW Forever 16001
+NativeSquareUnitFrames 0.5.0 | WoW Forever 16001
 
-Portrait-free player, target and focus frames. Native bar artwork is clipped as before; a small bronze bevel closes the cut edge. The native level badge sits immediately beside the health bar; status icons follow the badge and bar. The rest animation, attack, ready-check, PvP, quest, raid target and boss indicators keep their native visibility logic. No custom status values or secure button changes.
+Install: replace Interface/AddOns/NativeSquareUnitFrames with the directory from the ZIP, then reload. No dependencies, settings, or saved variables.
 
-Install: replace the old NativeSquareUnitFrames directory, then reload. Pet and target-of-target frames are unchanged. Vehicle and native portrait-off art restore original anchors. Layout changes defer during combat.
+Player, target, focus, pet, target-of-target, and focus-target keep their original buttons, health and power bars, name text, and Edit Mode footprints. The portrait and its surrounding artwork are removed visually, without replacing Blizzard's unit frames or moving their bar anchors. Blizzard still drives indicator visibility and animations. The target/focus bevel uses the native dragon art selection to distinguish bronze (ordinary), gold (elite), silver (rare), and bright gold (boss). Existing encounter boss frames and nameplates are untouched.
 
-The bevel is an approximation and requires live visual testing at your UI scale; simultaneous contextual icons may need adjustment.
+The source reference is Gethe/wow-ui-source forever at 733304ddcbc8d5253be566457fd2e95f59985d76 (1.60.1 build 71346). Blizzard_UnitFrame.toc selects the Camelot overrides on top of the Mainline family layouts. The portrait-off artwork used by BossTargetFrameMixin:OnLoad is designed for 84-wide bars, different masks and different name/level placement; it is not a drop-in for the ordinary frames. This addon keeps their original art, masks off the portrait side, and closes it with a small matching bevel.
+
+Layout writes are deferred during combat, including restoration of vehicle art/anchors and changes to the short or classification-colored bevel. Secure button dimensions and hit rectangles remain native, even where art was removed. A Lua fixture validates anchor changes, native alpha changes, combat deferral and vehicle restoration. Live checks are still needed for bevel alignment at different UI scales, simultaneous badges, click/tooltip behavior, vehicles in combat and Edit Mode transitions.
