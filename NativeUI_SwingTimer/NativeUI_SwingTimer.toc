@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: Swing Timer
+## Notes: Weapon tracks powered by Blizzard swing timers.
+## Author: buelbuel
+## Version: 2.0.0
+## IconTexture: Interface\Icons\INV_Misc_Gear_01
+## Group: NativeUI
+## Dependencies: NativeUI
+## OptionalDeps: NativeSwingTimer, Blizzard_SwingTimer
+NativeUI_SwingTimer.lua

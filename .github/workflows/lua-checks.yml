@@ -14,27 +14,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Lua 5.1
         run: sudo apt-get update && sudo apt-get install -y lua5.1
-      - name: Syntax check
-        run: find . -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
-      - name: Native unit-frame fixtures
-        run: lua5.1 NativeUnitFrames/tests/run.lua
-      - name: Native damage-meter fixtures
-        run: lua5.1 NativeCleanDamageMeter/tests/test_skin.lua
-      - name: Native minimap fixtures
-        working-directory: NativeSquareMinimap
-        run: lua5.1 tests/run.lua
-      - name: Native swing-timer fixtures
-        working-directory: NativeSwingTimer
-        run: lua5.1 tests/run.lua
-      - name: Pinned Forever swing and Edit Mode mixins
-        working-directory: NativeSwingTimer
-        run: LUA=lua5.1 sh tests/forever.sh
-      - name: Check embedded dependency and build installable ZIPs
-        run: |
-          diff -r NativeUnitFrames/Libs/LibEditMode NativeSwingTimer/Libs/LibEditMode
-          python3 scripts/package.py
+      - name: Test NativeUI, pinned Forever mixins, migration and suite package
+        run: LUA=lua5.1 LUAC=luac5.1 bash tests/check.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: NativeUI-addons
-          path: dist/*.zip
+          name: NativeUI
+          path: dist/NativeUI-*.zip
           if-no-files-found: error

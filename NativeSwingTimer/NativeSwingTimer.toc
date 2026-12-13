@@ -1,9 +1,0 @@
-## Interface: 16001
-## Title: NativeSwingTimer
-## Notes: Compact, grouped visual presentations of Forever's native swing timer.
-## Version: 0.5.0
-## OptionalDeps: Blizzard_SwingTimer
-## SavedVariables: NativeSwingTimerDB
-Libs\LibEditMode\namespaced.lua
-Libs\LibEditMode\embed.xml
-NativeSwingTimer.lua

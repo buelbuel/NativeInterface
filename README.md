@@ -1,16 +1,42 @@
-# NativeUI for WoW Forever
+# NativeUI 2.0.0 for WoW Forever
 
-Four independent add-ons for Interface 16001. Extract each desired ZIP into
-`_forever_/Interface/AddOns/`. Replace the previous add-on folder to avoid stale
-files. Keep your saved variables. The folder directly inside AddOns must
-contain its matching .toc.
+**Upgrading from the four separate add-ons?** Exit WoW and follow
+[the migration steps](NativeUI/INSTALL.txt) **before your first login**.
+Saved variables are stored under the original addon filenames. Renaming
+folders or declaring the old globals in a new TOC cannot transfer them.
+Use the bundled Python 3 importer on your own account files. It stages
+the original tables for a one-time migration by the core, without running
+the saved Lua or changing the originals.
 
-| Add-on | How to configure it |
+Extract the suite ZIP directly into `_forever_/Interface/AddOns`.
+Enable **NativeUI** and choose any combination of modules. Under
+**Settings > AddOns > NativeUI**, labels report what is active now.
+Checkboxes control the next load for this character. Reload to apply.
+
+| Module | Controls |
 | --- | --- |
-| [Swing timer](NativeSwingTimer/README.txt) | Enable Blizzard's timer, select a layout in Settings > AddOns > Native Swing Timer, then drag the group in Edit Mode. Choose Separate to edit individual weapons. |
-| [Unit frames](NativeUnitFrames/README.txt) | Select player, target, focus, pet or either secondary target in Edit Mode. |
-| [Damage meter](NativeCleanDamageMeter/README.txt) | Use the native settings. Bordered shares the resource display artwork. |
-| [Square minimap](NativeSquareMinimap/README.txt) | Keep native Edit Mode controls. Hide the compartment optionally in AddOns settings. |
+| [Minimap](NativeUI_Minimap/README.txt) | Hide the compartment in NativeUI > Minimap. Move and scale in Edit Mode. |
+| [Unit Frames](NativeUI_UnitFrames/README.txt) | Select individual frames in Edit Mode. |
+| [Damage Meter](NativeUI_DamageMeter/README.txt) | Use Blizzard's native meter and Edit Mode settings. |
+| [Swing Timer](NativeUI_SwingTimer/README.txt) | Choose a presentation in NativeUI > Swing Timer. Move and size groups in Edit Mode. |
+
+## Architecture
+
+The core has no module dependencies. Each feature has its own TOC with
+`Dependencies: NativeUI`. Forever's AddonList.lua uses the exact parent
+folder name in `Group` for native nesting. We omit `Category` because that
+would introduce another level. OptionalDeps orders legacy copies first so
+a replacement can detect the conflict and skip its hooks. Remove legacy
+folders even when disabled. Swing Timer also recognizes Blizzard_SwingTimer.
+
+The core owns settings registration, migration, common artwork, deferred
+startup and Edit Mode layout callbacks. NativeUIDB.schema tracks the storage
+version. NativeUIDB.global reserves suite preferences. NativeUIDB.modules
+stores each module's settings, including layouts keyed by Edit Mode name.
+Blizzard manages per-character addon choices via C_AddOns and the player
+GUID, so the suite needs no separate character database. Disabled modules
+retain data without loading their feature files. Native meter data stays
+with Blizzard.
 
 ## Presentation and ownership
 
@@ -18,11 +44,13 @@ Use Blizzard fonts, gold headings and native power and class colors. Use
 PersonalResourceStatusBar's bevels and non-snapping fill/track textures
 where the bar is tall enough. Reserve space for numbers independently of
 titles and keep overlays out of click targets. Use compact native weapon
-art for slim lanes. Keep the existing square map border. There is no shared
-runtime or required installation order.
+art for slim lanes. Keep the existing square map border.
 
 [Forever source reviewed at 733304d](https://github.com/Gethe/wow-ui-source/tree/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns)
 
+* Blizzard_AddOnList/AddonList.lua, AddOnsDocumentation and the
+  Blizzard_Settings_Shared implementation guide cover grouping, per-character
+  enable state, SaveAddOns and vertical Settings subcategories.
 * Blizzard_SwingTimer, SwingTimerDocumentation, EditModeSwingTimerSystemMixin,
   ManagedFrameSystem and LayoutFrame. The renderer follows native SetValue
   and formatted countdown writes, pip visibility, range and opacity. Only
@@ -39,33 +67,28 @@ runtime or required installation order.
 
 The unchanged library snapshots are pinned by Git tree in this repository.
 oUF is `f605aa90c22d82d1aeee5b0617dadc3bdb321b12`. LibEditMode v20 is
-`4ee39931e02cf0cf90c6050a7eea718b0d102f58` in both add-ons that use it.
+`4ee39931e02cf0cf90c6050a7eea718b0d102f58` in the core only.
 Each copy includes its original license.
 
 ## Validation and packaging
 
-Run from the root with Lua 5.1, Python 3 and Git. The source-backed check
-also requires curl, sha256sum and access to raw.githubusercontent.com.
+Run `bash tests/check.sh` from the root with Bash, Lua 5.1, Python 3,
+Git, curl, sha256sum and access to raw.githubusercontent.com. The checks
+exercise core-only and combined loading, individual modules, settings,
+migration and gameplay fixtures with mock client APIs. Swing integration
+also executes hash-pinned Forever Lua. These checks cannot validate
+rendering, actual saved-file loading, secure execution or taint.
 
-```sh
-find . -name '*.lua' -print0 | xargs -0 -n1 luac -p
-lua NativeUnitFrames/tests/run.lua
-lua NativeCleanDamageMeter/tests/test_skin.lua
-(cd NativeSquareMinimap && lua tests/run.lua)
-(cd NativeSwingTimer && lua tests/run.lua)
-(cd NativeSwingTimer && sh tests/forever.sh)
-diff -r NativeUnitFrames/Libs/LibEditMode NativeSwingTimer/Libs/LibEditMode
-python3 scripts/package.py
-```
-
-The last command checks archive integrity, manifests, XML includes and
-licenses. It writes one ZIP per add-on in `dist/`. GitHub Actions runs the
-checks and uploads the ZIPs together as NativeUI-addons. Extract that
-artifact first. The timer integration tests run hash-pinned Forever Lua with
-simulated frame and game APIs. They cannot validate rendering or taint.
+`python3 scripts/package.py` builds one installable ZIP in dist from
+tracked files, verifying the folder set, metadata, TOC/XML load paths,
+library uniqueness and licenses. GitHub Actions uploads it as the NativeUI
+artifact. Unpack GitHub's artifact wrapper to get the installable ZIP.
 
 ## In-game acceptance checklist
 
+- [ ] Verify native grouping, core dependency enforcement and per-character
+      toggles after reload. Check the migrated database with multiple layouts
+      and a second login. Verify that disabled modules leave Blizzard UI intact.
 - [ ] At low, default and high UI scales compare PRD bevels, line edges,
       shadows, portraits and text fit at narrow and wide settings.
 - [ ] Enable titles and numbers for main hand and ranged. Select Single

@@ -1,0 +1,32 @@
+NativeUI 2.0.0 for WoW Forever (16001)
+
+Fresh install
+Extract NativeUI-2.0.0.zip into _forever_/Interface/AddOns. NativeUI and
+the four NativeUI_* directories must be siblings. Keep NativeUI enabled.
+Select modules at character selection or in Settings > AddOns > NativeUI.
+Labels show this session's state. Checkboxes select the next load for this
+character. Click Reload UI outside combat to apply changes.
+
+Upgrading from separate add-ons
+1. Exit WoW completely. Back up your WTF and Interface/AddOns folders.
+2. Move NativeSquareMinimap, NativeUnitFrames, NativeCleanDamageMeter and
+   NativeSwingTimer out of AddOns. Leave their saved variables in WTF.
+3. Extract the suite. BEFORE launching WoW, open a terminal in the new
+   AddOns/NativeUI folder. With Python 3 installed, run the command below,
+   replacing the example path with your account's SavedVariables folder.
+
+   py -3 migrate.py "C:\Games\World of Warcraft\_forever_\WTF\Account\ACCOUNT\SavedVariables"
+
+   On macOS or Linux use python3 in place of py -3 and your local path.
+   Repeat for each account. Use only your own trusted WoW saved files.
+   The script reads the old account files and creates NativeUI.lua. It
+   never overwrites an existing NativeUI.lua or modifies the old files.
+   If you already launched the suite, close WoW and back up and move
+   NativeUI.lua outside SavedVariables before importing. This replaces
+   current suite preferences with the older ones. There is no auto-merge.
+4. Choose the desired modules again on the character screen. Blizzard
+   tracks enablement by addon name. Check layouts and preferences after
+   login. Damage Meter settings already belong to Blizzard.
+
+To roll back, exit WoW, move the five new folders out of AddOns and restore
+your backups. Keep backups until you have checked all characters.
