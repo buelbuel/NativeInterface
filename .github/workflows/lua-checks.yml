@@ -29,3 +29,12 @@ jobs:
       - name: Pinned Forever swing and Edit Mode mixins
         working-directory: NativeSwingTimer
         run: LUA=lua5.1 sh tests/forever.sh
+      - name: Check embedded dependency and build installable ZIPs
+        run: |
+          diff -r NativeUnitFrames/Libs/LibEditMode NativeSwingTimer/Libs/LibEditMode
+          python3 scripts/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NativeUI-addons
+          path: dist/*.zip
+          if-no-files-found: error
