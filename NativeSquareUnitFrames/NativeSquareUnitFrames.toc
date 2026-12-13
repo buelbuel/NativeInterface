@@ -1,0 +1,5 @@
+## Interface: 16001
+## Title: NativeSquareUnitFrames
+## Notes: Portrait-free native player, target and focus frames. Keeps native status indicators.
+## Version: 0.4.0
+NativeSquareUnitFrames.lua

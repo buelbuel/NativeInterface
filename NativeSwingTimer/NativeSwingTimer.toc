@@ -1,0 +1,6 @@
+## Interface: 16001
+## Title: NativeSwingTimer
+## Notes: Minimal player weapon swing countdown bars using Forever events.
+## Version: 0.1.0
+## SavedVariables: NativeSwingTimerDB
+NativeSwingTimer.lua

@@ -1,0 +1,5 @@
+## Interface: 16001
+## Title: NativeCleanDamageMeter
+## Notes: Flat bronze skin for the native damage meter.
+## Version: 0.1.0
+NativeCleanDamageMeter.lua
