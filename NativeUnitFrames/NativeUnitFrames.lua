@@ -1,4 +1,4 @@
--- Compact, portrait-free unit frames for WoW Forever (Interface 16001)
+-- Native-style configurable unit frames for WoW Forever (Interface 16001)
 -- Built on oUF (secure unit templates + secret-safe elements) and LibEditMode.
 local _, ns = ...
 local oUF = ns.oUF
@@ -6,12 +6,14 @@ local LEM = ns.LibEditMode
 local unpack = unpack or table.unpack
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
+local BAR_ATLAS = "UI-HUD-CoolDownManager-Bar"
+local TRACK_ATLAS = "UI-HUD-CoolDownManager-Bar-BG"
 local BG_COLOR = { 0.055, 0.048, 0.038, 0.92 }
 local TRACK_COLOR = { 0.11, 0.095, 0.078, 0.85 }
 local DIVIDER_COLOR = { 0.08, 0.06, 0.04, 1 }
 
 local BORDER_COLORS = {
-    default   = { 0.48, 0.35, 0.19, 1 },
+    default   = { 0.48, 0.35, 0.19, 0 },
     elite     = { 0.85, 0.66, 0.30, 1 },
     worldboss = { 1.00, 0.78, 0.38, 1 },
     rare      = { 0.72, 0.74, 0.78, 1 },
@@ -87,6 +89,18 @@ local function PixelSnap(tex)
     return tex
 end
 
+-- Match the PersonalResourceStatusBar XML; leave the status bar's color
+-- and values under oUF ownership. Each track is independent of the fill.
+local function NativeTrack(bar)
+    bar:SetStatusBarTexture(BAR_ATLAS)
+    PixelSnap(bar:GetStatusBarTexture())
+    local track = PixelSnap(bar:CreateTexture(nil, "BACKGROUND"))
+    track:SetAtlas(TRACK_ATLAS)
+    track:SetPoint("TOPLEFT", bar, "TOPLEFT", -2, 3)
+    track:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 6, -7)
+    return track
+end
+
 local function CreateBorder(frame)
     local b = {}
     for _, side in ipairs({ "top", "bottom", "left", "right" }) do
@@ -123,12 +137,12 @@ local function UpdateFrameBorder(self)
     if not self.NativeBorder or not self.unit then return end
     local unit = self.unit
     local threat = UnitThreatSituation and UnitThreatSituation(unit)
-    if threat and (not issecretvalue or not issecretvalue(threat)) and threat >= 2 then
+    if (not issecretvalue or not issecretvalue(threat)) and threat and threat >= 2 then
         self.NativeBorder:SetColor(BORDER_COLORS.threat)
         return
     end
     local classif = UnitClassification and UnitClassification(unit)
-    if classif and BORDER_COLORS[classif] then
+    if (not issecretvalue or not issecretvalue(classif)) and classif and BORDER_COLORS[classif] then
         self.NativeBorder:SetColor(BORDER_COLORS[classif])
         return
     end
@@ -167,6 +181,14 @@ local function RegisterTags()
         return pp
     end
     oUF.Tags.Events["nativeui:pp"] = "UNIT_POWER_UPDATE UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER UNIT_CONNECTION"
+    oUF.Tags.Methods["nativeui:maxhp"] = function(unit)
+        return AbbreviateNumbers(UnitHealthMax(unit))
+    end
+    oUF.Tags.Events["nativeui:maxhp"] = "UNIT_MAXHEALTH"
+    oUF.Tags.Methods["nativeui:maxpp"] = function(unit)
+        return AbbreviateNumbers(UnitPowerMax(unit))
+    end
+    oUF.Tags.Events["nativeui:maxpp"] = "UNIT_MAXPOWER UNIT_DISPLAYPOWER"
 end
 
 local function EnsureDB()
@@ -194,7 +216,73 @@ local function GetUnitSettings(layoutName, unit)
         }
         layout[unit] = saved
     end
+    -- Add defaults lazily so old layouts retain their exact position/scale/width.
+    local cfg = UNIT_CONFIG[unit]
+    local defaults = {
+        healthHeight = cfg.isPrimary and 20 or 13,
+        powerHeight = math.max(cfg.powerHeight, 7),
+        spacing = 7, portrait = "none", portraitSize = 36,
+        healthColor = "native", name = "show", level = cfg.isPrimary and "show" or "hide",
+        healthText = cfg.isPrimary and "both" or "percent",
+        powerText = cfg.showPowerText and "value" or "none", numbers = "short",
+        textSize = cfg.isPrimary and 11 or 10,
+        power = "show", indicators = "show", auras = "show", castbar = "show",
+        visibility = "show",
+    }
+    for key, value in pairs(defaults) do
+        if saved[key] == nil then saved[key] = value end
+    end
     return saved
+end
+
+local function SetElement(frame, name, enabled)
+    local element = frame[name]
+    if not element or not frame.IsElementEnabled then return end
+    if enabled and not frame:IsElementEnabled(name) then
+        frame:EnableElement(name)
+        if element.ForceUpdate and UnitExists(frame.unit) then element:ForceUpdate() end
+    elseif not enabled and frame:IsElementEnabled(name) then
+        frame:DisableElement(name)
+    end
+end
+
+local function SetTag(frame, fs, tag)
+    if fs.nativeTag ~= tag then
+        if fs.nativeTag then frame:Untag(fs) end
+        fs.nativeTag = tag
+        if tag then frame:Tag(fs, tag) end
+    end
+    fs:SetShown(tag ~= nil)
+end
+
+local function SizeText(fs, size)
+    if fs.nativeFont ~= nil then fs:SetFont(fs.nativeFont, size, "OUTLINE") end
+end
+
+local function TagText(frame, left, right, mode, kind, numbers)
+    local current = numbers == "full" and ("[cur" .. kind .. "]") or ("[nativeui:" .. kind .. "]")
+    local maximum = numbers == "full" and ("[max" .. kind .. "]") or ("[nativeui:max" .. kind .. "]")
+    local percent = "[per" .. kind .. "]%"
+    SetTag(frame, left, mode == "both" and percent or nil)
+    SetTag(frame, right, mode == "both" and current or mode == "value" and current
+        or mode == "percent" and percent or mode == "fraction" and (current .. "/" .. maximum) or nil)
+end
+
+local INDICATORS = {"RaidTargetIndicator", "LeaderIndicator", "GroupRoleIndicator", "PvPIndicator",
+    "CombatIndicator", "RestingIndicator", "QuestIndicator"}
+
+local function ApplyVisibility(frame, unit, saved)
+    if unit == "player" then return end
+    local mode = editingPreview and "preview" or (saved.visibility == "hide" and "hidden" or "watch")
+    if mode == frame.nativeVisibility then return end
+    frame.nativeVisibility = mode
+    if mode == "watch" then
+        RegisterUnitWatch(frame)
+        if not UnitExists(unit) then frame:Hide() end
+    else
+        UnregisterUnitWatch(frame)
+        frame:SetShown(mode == "preview")
+    end
 end
 
 local function ApplyUnitLayout(unit)
@@ -207,22 +295,88 @@ local function ApplyUnitLayout(unit)
     end
     local saved = GetUnitSettings(currentLayout, unit)
     local w = saved.width or cfg.width
+    local hpH, ppH = saved.healthHeight, saved.powerHeight
+    local showPower = saved.power == "show"
+    local headerH = (saved.name == "show" or saved.level == "show") and (saved.textSize + 4) or 0
+    local bodyH = hpH + (showPower and saved.spacing + ppH or 0)
+    local totalH = headerH + bodyH + 10
+    local portraitSize = saved.portrait ~= "none" and math.min(saved.portraitSize, totalH, math.floor(w * 0.32)) or 0
+    local left = portraitSize > 0 and portraitSize + 7 or 3
+    local right = 7
+    local barW = math.max(24, w - left - right)
     frame:SetScale((saved.scale or 100) / 100)
-    frame:SetWidth(w)
-    if frame.Health then
-        if frame.Health.HealingAll then frame.Health.HealingAll:SetWidth(w) end
-        if frame.Health.DamageAbsorb then frame.Health.DamageAbsorb:SetWidth(w) end
+    frame:SetSize(w, totalH)
+
+    local health, power = frame.Health, frame.Power
+    health:ClearAllPoints()
+    health:SetPoint("TOPLEFT", frame, "TOPLEFT", left, -headerH-3)
+    health:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -right, -headerH-3)
+    health:SetHeight(hpH)
+    power:ClearAllPoints()
+    power:SetPoint("TOPLEFT", health, "BOTTOMLEFT", 0, -saved.spacing)
+    power:SetPoint("TOPRIGHT", health, "BOTTOMRIGHT", 0, -saved.spacing)
+    power:SetHeight(ppH)
+    SetElement(frame, "Power", showPower)
+    power:SetShown(showPower)
+    if health.HealingAll then health.HealingAll:SetWidth(barW) end
+    if health.DamageAbsorb then health.DamageAbsorb:SetWidth(barW) end
+    health.colorClass = saved.healthColor == "class"
+    local reaction = saved.healthColor == "reaction"
+    if health.SetColorReaction then health:SetColorReaction(reaction) else health.colorReaction = reaction end
+    if health.ForceUpdate and UnitExists(unit) then health:ForceUpdate() end
+
+    local text = frame.NativeText
+    text.name:ClearAllPoints()
+    text.name:SetPoint("TOPLEFT", frame, "TOPLEFT", left, 0)
+    text.name:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -right - (saved.level == "show" and 37 or 0), 0)
+    text.level:ClearAllPoints()
+    text.level:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -right, 0)
+    text.level:SetWidth(35)
+    SetTag(frame, text.name, saved.name == "show" and "[name]" or nil)
+    SetTag(frame, text.level, saved.level == "show" and "[difficulty][smartlevel]|r" or nil)
+    TagText(frame, text.hpLeft, text.hpRight, saved.healthText, "hp", saved.numbers)
+    TagText(frame, text.ppLeft, text.ppRight, showPower and saved.powerText or "none", "pp", saved.numbers)
+    for _, fs in pairs(text) do SizeText(fs, saved.textSize) end
+    for _, pair in ipairs({{text.hpLeft, text.hpRight, saved.healthText},
+        {text.ppLeft, text.ppRight, saved.powerText}}) do
+        pair[1]:SetWidth(math.max(10, barW * 0.40 - 5))
+        pair[2]:SetWidth(math.max(10, barW * (pair[3] == "both" and 0.60 or 1) - 10))
     end
+    if frame.UpdateTags and UnitExists(unit) then frame:UpdateTags() end
+
+    local portrait = frame.Portrait
+    portrait:SetSize(math.max(1, portraitSize), math.max(1, portraitSize))
+    if saved.portrait == "round" and not frame.nativeRoundMask then
+        portrait:AddMaskTexture(frame.NativePortraitMask)
+        frame.nativeRoundMask = true
+    elseif saved.portrait ~= "round" and frame.nativeRoundMask then
+        portrait:RemoveMaskTexture(frame.NativePortraitMask)
+        frame.nativeRoundMask = false
+    end
+    SetElement(frame, "Portrait", portraitSize > 0)
+    portrait:SetShown(portraitSize > 0)
+    frame.NativePortraitTrack:SetShown(portraitSize > 0 and saved.portrait == "square")
+
+    for _, name in ipairs(INDICATORS) do SetElement(frame, name, saved.indicators == "show") end
+    if frame.PlayerReadyCheck then frame.PlayerReadyCheck:SetAlpha(saved.indicators == "show" and 1 or 0) end
+
     if frame.Castbar then
         local castHeight = (unit == "target") and 14 or 12
         frame.Castbar:SetWidth(math.max(40, w - castHeight - 2))
+        SetElement(frame, "Castbar", saved.castbar == "show")
     end
     if frame.Auras then
         frame.Auras:SetWidth(w)
         if frame.Auras.SetFlowLayoutMaximumLineSize then
             frame.Auras:SetFlowLayoutMaximumLineSize(w)
         end
+        frame.Auras:ClearAllPoints()
+        frame.Auras:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0,
+            frame.Castbar and saved.castbar == "show" and -25 or -5)
+        SetElement(frame, "Auras", saved.auras == "show")
+        frame.Auras:SetShown(saved.auras == "show")
     end
+    ApplyVisibility(frame, unit, saved)
     frame:ClearAllPoints()
     frame:SetPoint(saved.point or cfg.defaultPos.point, UIParent, saved.point or cfg.defaultPos.point, saved.x or cfg.defaultPos.x, saved.y or cfg.defaultPos.y)
 end
@@ -239,24 +393,14 @@ local function ApplyAllLayouts()
 end
 
 local function SetEditModePreview(active)
+    editingPreview = active
     if InCombatLockdown() then
         pendingLayoutApply = true
         return
     end
-    editingPreview = active
     for _, unit in ipairs(SPAWN_ORDER) do
         local frame = spawnedFrames[unit]
-        if frame and unit ~= "player" then
-            if active then
-                if UnregisterUnitWatch then UnregisterUnitWatch(frame) end
-                frame:Show()
-            else
-                if RegisterUnitWatch then RegisterUnitWatch(frame) end
-                if UnitExists and not UnitExists(unit) then
-                    frame:Hide()
-                end
-            end
-        end
+        if frame then ApplyVisibility(frame, unit, GetUnitSettings(currentLayout, unit)) end
     end
 end
 
@@ -302,56 +446,38 @@ local function BuildUnitFrame(self, unit)
     self:SetSize(cfg.width, cfg.height)
     self:SetClampedToScreen(true)
 
-    local bg = PixelSnap(self:CreateTexture(nil, "BACKGROUND", nil, -1))
-    bg:SetAllPoints(self)
-    bg:SetColorTexture(unpack(BG_COLOR))
-    self.NativeBG = bg
-
+    -- Reuse the PRD textures on our own secure frames. The small independent
+    -- classification/threat accent is transparent in normal state.
     self.NativeBorder = CreateBorder(self)
-
-    -- Power bar at bottom, 1px divider, Health fills remaining height.
+    if PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR and self.colors then
+        self.colors = setmetatable({health = PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR}, {__index = self.colors})
+    end
     local power = CreateFrame("StatusBar", nil, self)
-    power:SetStatusBarTexture(WHITE)
-    power:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 1, 1)
-    power:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -1, 1)
-    power:SetHeight(cfg.powerHeight)
     power.frequentUpdates = true
     power.colorPower = true
     power.colorDisconnected = true
     power.colorTapping = true
     power.displayAltPower = (unit == "player")
-
-    local powerBG = PixelSnap(power:CreateTexture(nil, "BACKGROUND"))
-    powerBG:SetAllPoints(power)
-    powerBG:SetColorTexture(unpack(TRACK_COLOR))
-    power.bg = powerBG
+    self.NativePowerTrack = NativeTrack(power)
     self.Power = power
 
-    local divider = PixelSnap(self:CreateTexture(nil, "ARTWORK", nil, 1))
-    divider:SetPoint("BOTTOMLEFT", power, "TOPLEFT", 0, 0)
-    divider:SetPoint("BOTTOMRIGHT", power, "TOPRIGHT", 0, 0)
-    divider:SetHeight(1)
-    divider:SetColorTexture(unpack(DIVIDER_COLOR))
-
     local health = CreateFrame("StatusBar", nil, self)
-    health:SetStatusBarTexture(WHITE)
-    health:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -1)
-    health:SetPoint("TOPRIGHT", self, "TOPRIGHT", -1, -1)
-    health:SetPoint("BOTTOMLEFT", divider, "TOPLEFT", 0, 0)
-    health:SetPoint("BOTTOMRIGHT", divider, "TOPRIGHT", 0, 0)
     health.colorDisconnected = true
     health.colorTapping = true
-    health.colorClass = true
-    health.colorReaction = true
+    health.colorClass = false
+    health.colorReaction = false
     health.colorHealth = true
-    if unit == "pet" then
-        health.colorHappiness = true
-    end
+    if unit == "pet" then health.colorHappiness = true end
+    self.NativeHealthTrack = NativeTrack(health)
 
-    local healthBG = PixelSnap(health:CreateTexture(nil, "BACKGROUND"))
-    healthBG:SetAllPoints(health)
-    healthBG:SetColorTexture(unpack(TRACK_COLOR))
-    health.bg = healthBG
+    -- Establish valid geometry before oUF enables elements; layout settings
+    -- will update these anchors after the secure unit has been spawned.
+    health:SetPoint("TOPLEFT", self, "TOPLEFT", 3, -17)
+    health:SetPoint("TOPRIGHT", self, "TOPRIGHT", -7, -17)
+    health:SetHeight(20)
+    power:SetPoint("TOPLEFT", health, "BOTTOMLEFT", 0, -7)
+    power:SetPoint("TOPRIGHT", health, "BOTTOMRIGHT", 0, -7)
+    power:SetHeight(cfg.powerHeight)
 
     -- Native heal prediction & absorb overlays (secret-safe via oUF).
     local healAll = CreateFrame("StatusBar", nil, health)
@@ -379,30 +505,38 @@ local function BuildUnitFrame(self, unit)
     overlay:SetAllPoints(health)
     overlay:SetFrameLevel(health:GetFrameLevel() + 2)
 
-    local nameText = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    nameText:SetJustifyH("LEFT")
-    nameText:SetWordWrap(false)
-    nameText:SetPoint("LEFT", overlay, "LEFT", 5, 0)
-
-    local hpText = overlay:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-    hpText:SetJustifyH("RIGHT")
-    hpText:SetPoint("RIGHT", overlay, "RIGHT", -5, 0)
-    nameText:SetPoint("RIGHT", hpText, "LEFT", -6, 0)
-
-    if cfg.isPrimary then
-        self:Tag(nameText, "[difficulty][smartlevel]|r [name]")
-        self:Tag(hpText, "[nativeui:hp] [perhp]%")
-    else
-        self:Tag(nameText, "[name]")
-        self:Tag(hpText, "[perhp]%")
+    local function Font(parent, template, justify)
+        local fs = parent:CreateFontString(nil, "OVERLAY", template)
+        fs:SetJustifyH(justify)
+        fs:SetWordWrap(false)
+        if fs.GetFont then fs.nativeFont = fs:GetFont() end
+        return fs
     end
-
-    if cfg.showPowerText then
-        local ppText = power:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-        ppText:SetJustifyH("RIGHT")
-        ppText:SetPoint("RIGHT", power, "RIGHT", -5, 0)
-        self:Tag(ppText, "[nativeui:pp]")
+    local function BarText(parent, side)
+        local fs = Font(parent, "NumberFontNormalSmall", side)
+        fs:SetPoint(side, parent, side, side == "LEFT" and 5 or -5, 0)
+        return fs
     end
+    self.NativeText = {
+        name = Font(self, "GameFontNormalSmall", "LEFT"),
+        level = Font(self, "GameFontNormalSmall", "RIGHT"),
+        hpLeft = BarText(overlay, "LEFT"), hpRight = BarText(overlay, "RIGHT"),
+        ppLeft = BarText(power, "LEFT"), ppRight = BarText(power, "RIGHT"),
+    }
+
+    local portrait = self:CreateTexture(nil, "ARTWORK")
+    portrait:SetPoint("LEFT", self, "LEFT", 3, 0)
+    portrait:SetSize(36, 36)
+    self.Portrait = portrait
+    local portraitTrack = PixelSnap(self:CreateTexture(nil, "BACKGROUND"))
+    portraitTrack:SetAtlas(TRACK_ATLAS)
+    portraitTrack:SetPoint("TOPLEFT", portrait, "TOPLEFT", -2, 3)
+    portraitTrack:SetPoint("BOTTOMRIGHT", portrait, "BOTTOMRIGHT", 6, -7)
+    self.NativePortraitTrack = portraitTrack
+    local mask = self:CreateMaskTexture(nil, "ARTWORK")
+    mask:SetAtlas("CircleMask")
+    mask:SetAllPoints(portrait)
+    self.NativePortraitMask = mask
 
     -- Indicators anchored cleanly to frame edges (no floating portrait gaps).
     local raidTarget = overlay:CreateTexture(nil, "OVERLAY", nil, 4)
@@ -464,17 +598,11 @@ local function BuildUnitFrame(self, unit)
     if cfg.showCastbar then
         local castHeight = (unit == "target") and 14 or 12
         local castbar = CreateFrame("StatusBar", nil, self)
-        castbar:SetStatusBarTexture(WHITE)
+        self.NativeCastTrack = NativeTrack(castbar)
         castbar:SetStatusBarColor(0.76, 0.56, 0.24, 1)
         castbar:SetSize(cfg.width - castHeight - 2, castHeight)
         castbar:SetPoint("TOPLEFT", self, "BOTTOMLEFT", castHeight + 2, -4)
         castbar.timeToHold = 0.2
-
-        local cbBG = PixelSnap(castbar:CreateTexture(nil, "BACKGROUND"))
-        cbBG:SetAllPoints(castbar)
-        cbBG:SetColorTexture(unpack(BG_COLOR))
-        castbar.bg = cbBG
-        castbar.NativeBorder = CreateBorder(castbar)
 
         local icon = castbar:CreateTexture(nil, "ARTWORK")
         icon:SetSize(castHeight, castHeight)
@@ -532,7 +660,7 @@ local function RegisterEditMode(frame, unit)
     end, cfg.defaultPos, cfg.label)
 
     if LEM.AddFrameSettings and LEM.SettingType then
-        LEM:AddFrameSettings(frame, {
+        local settings = {
             {
                 name = "Scale",
                 kind = LEM.SettingType.Slider,
@@ -566,7 +694,60 @@ local function RegisterEditMode(frame, unit)
                     ApplyUnitLayout(unit)
                 end,
             },
-        })
+        }
+        local function add(name, key, kind, options, hidden)
+            local setting = {
+                name = name, kind = kind, hidden = hidden,
+                default = GetUnitSettings(currentLayout, unit)[key],
+                get = function(layoutName)
+                    return GetUnitSettings(layoutName or currentLayout, unit)[key]
+                end,
+                set = function(layoutName, value)
+                    currentLayout = layoutName or currentLayout
+                    GetUnitSettings(currentLayout, unit)[key] = value
+                    ApplyUnitLayout(unit)
+                end,
+            }
+            for k, v in pairs(options) do setting[k] = v end
+            settings[#settings+1] = setting
+        end
+        local function slider(name, key, min, max, step, hidden)
+            add(name, key, LEM.SettingType.Slider, {minValue=min, maxValue=max, valueStep=step}, hidden)
+        end
+        local function dropdown(name, key, values, hidden)
+            add(name, key, LEM.SettingType.Dropdown, {values=values}, hidden)
+        end
+        local function choices(...)
+            local list = {}
+            for i=1,select("#", ...),2 do
+                list[#list+1] = {text=select(i, ...), value=select(i+1, ...)}
+            end
+            return list
+        end
+        local shown = choices("Show", "show", "Hide", "hide")
+        local formats = choices("Hidden", "none", "Current value", "value", "Percentage", "percent",
+            "Current / maximum", "fraction", "Value and percentage", "both")
+        local function powerHidden(layout) return GetUnitSettings(layout, unit).power == "hide" end
+        slider("Health height", "healthHeight", 10, 40, 1)
+        dropdown("Power bar", "power", shown)
+        slider("Power height", "powerHeight", 7, 24, 1, powerHidden)
+        slider("Bar spacing", "spacing", 5, 14, 1, powerHidden)
+        dropdown("Portrait", "portrait", choices("None", "none", "Square", "square", "Round", "round"))
+        slider("Portrait size", "portraitSize", 16, 56, 2, function(layout)
+            return GetUnitSettings(layout, unit).portrait == "none"
+        end)
+        dropdown("Health color", "healthColor", choices("Native green", "native", "Class", "class", "Reaction", "reaction"))
+        dropdown("Name", "name", shown)
+        dropdown("Level", "level", shown)
+        dropdown("Health text", "healthText", formats)
+        dropdown("Power text", "powerText", formats, powerHidden)
+        dropdown("Numbers", "numbers", choices("Abbreviated", "short", "Full", "full"))
+        slider("Text size", "textSize", 9, 18, 1)
+        dropdown("Indicators", "indicators", shown)
+        if frame.Auras then dropdown("Auras", "auras", shown) end
+        if frame.Castbar then dropdown("Cast bar", "castbar", shown) end
+        if unit ~= "player" then dropdown("Unit frame", "visibility", shown) end
+        LEM:AddFrameSettings(frame, settings)
     end
 end
 
@@ -607,9 +788,7 @@ loader:SetScript("OnEvent", function(self, event)
         Initialize()
     elseif event == "PLAYER_REGEN_ENABLED" and pendingLayoutApply then
         ApplyAllLayouts()
-        if not editingPreview then
-            SetEditModePreview(false)
-        end
+        SetEditModePreview(editingPreview)
     end
 end)
 

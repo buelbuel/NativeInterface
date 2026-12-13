@@ -1,25 +1,9 @@
-Native Unit Frames 1.0.0 — WoW Forever (Interface 16001)
+NativeUnitFrames 1.1.0 | WoW Forever interface 16001
 
-ARCHITECTURE
-Replaces the old portrait-clipping NativeSquareUnitFrames addon with proper
-secure unit frames built on:
-- oUF 14.3.2 (embedded in Libs/oUF, MIT license): native SecureUnitButtonTemplate
-  click targeting/menus, RegisterUnitWatch, Forever 16001 secret-value handling,
-  CustomAuraContainerTemplate auras, Forever PvP indicator support, and clean
-  Blizzard frame suppression via SetRolesets("alwaysBlocked").
-- LibEditMode (embedded in Libs/LibEditMode, namespaced, no LibStub required):
-  integrates Player, Target, Focus, Pet, Target of Target, and Focus Target into
-  Blizzard's native Edit Mode with snapping and per-layout Scale/Width settings
-  without calling Blizzard's internal EditModeManagerFrame:RegisterSystemFrame.
+Secure unit frames using the existing pinned oUF and LibEditMode. Health and power reuse PersonalResourceStatusBar's UI-HUD-CoolDownManager-Bar and -BG atlases. Green health and hidden portraits are defaults; Blizzard fonts, power colors, and oUF state handling are retained.
 
-INSTALL
-Close the game. Remove any old NativeSquareUnitFrames folder from
-World of Warcraft/_forever_/Interface/AddOns/, then copy NativeUnitFrames into
-Interface/AddOns/. Open Edit Mode in-game to move or resize each frame.
+Select each frame in Edit Mode for position, width, scale, bar heights, spacing, portrait shape/size, health color, name/level visibility, health/power text, full or abbreviated numbers, text size, indicators and supported cast/auras/secondary frame visibility. Dropdowns avoid LibEditMode v20's checkbox widget. Existing per-layout coordinates/width/scale are preserved. Layout changes are deferred during combat. Portrait size is constrained by frame dimensions; very narrow frames may truncate long values. No replacement player castbar.
 
-OFFLINE VALIDATION
-From the repository root, run `lua NativeUnitFrames/tests/run.lua` for the
-standalone mock suite (style registration, spawning, Edit Mode layout callbacks,
-secret-safe tags, classification/threat border updates, and combat deferral).
-Live Forever client verification is still required for visual polish, auras,
-castbars, combat targeting, and Edit Mode dragging/snapping.
+Source: Gethe/wow-ui-source forever, Blizzard_PersonalResourceDisplay/Blizzard_PersonalResourceDisplay.xml and .lua. No vendored code changed.
+
+Live checks required: Edit Mode previews and settings, text contrast and fitting, portrait masks, target/pet lifecycle, combat taint and restricted values, native atlas geometry at small sizes, and simultaneous status indicators. Tests are mocks, not a live client.
