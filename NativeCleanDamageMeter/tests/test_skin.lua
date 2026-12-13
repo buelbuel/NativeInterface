@@ -6,7 +6,8 @@ local eventFrame
 local function texture()
     local t = { alpha = 1, points = {}, shown = true }
     function t:SetColorTexture(...) self.color = {...}; self.colorWrites = (self.colorWrites or 0) + 1; self.atlas = nil end
-    function t:SetAtlas(a) self.atlas = a end
+    function t:SetAtlas(a) self.atlas = a; self.atlasWrites = (self.atlasWrites or 0) + 1 end
+    function t:SetSize(w,h) self.width,self.height=w,h end
     function t:SetVertexColor(...) self.vertexColor = {...} end
     function t:GetAlpha() return self.alpha end
     function t:SetAlpha(alpha) self.alpha = alpha end
@@ -33,7 +34,12 @@ end
 local function entryRow()
     local bg = texture()
     local edge = texture()
-    local bar = { Background = bg, BackgroundEdge = edge }
+    local function label()
+        return {SetShadowColor=function(self, ...) self.shadow={...} end,
+            SetShadowOffset=function(self, ...) self.offset={...} end}
+    end
+    local bar = { Background = bg, BackgroundEdge = edge, Name=label(), Value=label(),
+        barTexture="UI-HUD-CoolDownManager-Bar" }
     function bar:SetStatusBarTexture(tex) self.barTexture = tex end
     local e = { StatusBar = bar }
     function e:UpdateStyle()
@@ -136,7 +142,7 @@ function cases.compact_header()
     local w = window(1)
     start({w})
     assert(w.Header.height < 32 and w.Header.height >= 24, 'header should reclaim vertical space without crowding controls')
-    assert(#w.strokes == 4, 'header should have 4 clean 1px strokes')
+    assert(w.Header.atlas == "ui-damagemeters-header-bar" and #w.strokes == 0, 'header should retain native artwork')
     assert(#w.MinimizeContainer.strokes == 3, 'body should have 3 outer border strokes that collapse on minimize')
 end
 
@@ -144,31 +150,33 @@ function cases.late_window_reuses_skin()
     start()
     local w = window(0.4)
     DamageMeter:SetupSessionWindow(2, w)
-    assert(w.Header.color and #w.strokes == 4, 'new session window was not skinned')
+    assert(w.Header.atlas and #w.strokes == 0, 'new session window was not skinned')
     w:SetStyle('Compact')
     w.MinimizeContainer.Background:SetAlpha(0.12)
     DamageMeter:SetupSessionWindow(2, w)
     eventFrame.OnEvent(eventFrame, 'PLAYER_ENTERING_WORLD')
-    assert(w.Header.colorWrites == 1 and #w.strokes == 4, 'native setup or style change reapplied an unchanged skin')
+    assert(w.Header.atlasWrites == 1 and #w.strokes == 0, 'native setup or style change reapplied an unchanged skin')
     assert(w.style == 'Compact' and w.MinimizeContainer.Background:GetAlpha() == 0.12)
 end
 
-function cases.tames_resize_handles_and_skins_entries_and_source_window()
+function cases.native_row_styles_and_resize_hit_areas_survive_skin()
     local w = window(0.5)
     start({w})
-    assert(w.MinimizeContainer.ResizeButton.width == 14 and w.MinimizeContainer.ResizeButton.height == 14)
+    local resize = w.MinimizeContainer.ResizeButton
+    assert(resize.width == 60 and resize.height == 60)
+    assert(resize.normal.width == 14 and resize.normal.height == 14)
     local row = entryRow()
+    row.StatusBar.Background:SetAtlas("UI-HUD-CoolDownManager-Bar-BG")
     w:SetupEntry(row)
-    assert(row.StatusBar.barTexture == "Interface\\Buttons\\WHITE8X8")
-    assert(row.StatusBar.Background.color and not row.StatusBar.BackgroundEdge.shown)
-    -- Re-running Blizzard's UpdateStyle must keep the clean flat track.
+    assert(row.StatusBar.barTexture == "UI-HUD-CoolDownManager-Bar")
+    assert(row.StatusBar.Background.atlas == "UI-HUD-CoolDownManager-Bar-BG")
+    assert(row.StatusBar.Name.shadow[4] == 1 and row.StatusBar.Value.offset[2] == -1)
     row:UpdateStyle()
-    assert(row.StatusBar.Background.color and not row.StatusBar.Background.atlas and not row.StatusBar.BackgroundEdge.shown)
-
+    assert(row.StatusBar.Background.atlas == "ui-damagemeters-bar-shadowbg" and row.StatusBar.BackgroundEdge.shown)
     local src = w.MinimizeContainer.SourceWindow
     assert(src.Background.color and #src.strokes == 4)
-    assert(src.ResizeButton.width == 14 and src.ResizeButton.height == 14)
-    assert(src.spellEntry.StatusBar.barTexture == "Interface\\Buttons\\WHITE8X8")
+    assert(src.ResizeButton.width == 60 and src.ResizeButton.normal.width == 14)
+    assert(src.spellEntry.StatusBar.barTexture == "UI-HUD-CoolDownManager-Bar")
 end
 
 local selected = arg[1]

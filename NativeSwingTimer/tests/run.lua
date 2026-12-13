@@ -15,14 +15,15 @@ test('skins the three native frames in place', function()
     local main, off, ranged = SwingTimerMainHandFrame, SwingTimerOffHandFrame, SwingTimerRangedFrame
     for _,f in ipairs({main, off, ranged}) do
         local b=f.StatusBar
-        assert(f.Background.color and f.Border.file and f.Border.margins[1]==1)
+        assert(f.Background.atlas == "UI-HUD-CoolDownManager-Bar-BG" and f.Border.color[4]==0)
         local fill=b:GetStatusBarTexture()
+        assert(fill.atlas == "UI-HUD-CoolDownManager-Bar")
         assert(b.Pip.width==2 and b.Pip.points[1][2]==fill and b.Pip.points[2][2]==fill)
         assert(b.Pip.points[1][3]=='TOPRIGHT' and b.Pip.points[2][3]=='BOTTOMRIGHT')
         assert(b.TypeLabelShadow.gradient and b.TypeLabelShadow.points[2][2]==b)
     end
-    assert(main.StatusBar:GetStatusBarTexture().color[1] > off.StatusBar:GetStatusBarTexture().color[1])
-    assert(ranged.StatusBar:GetStatusBarTexture().color[2] > ranged.StatusBar:GetStatusBarTexture().color[1])
+    assert(main.StatusBar:GetStatusBarTexture().tint[1] > off.StatusBar:GetStatusBarTexture().tint[1])
+    assert(ranged.StatusBar:GetStatusBarTexture().tint[2] > ranged.StatusBar:GetStatusBarTexture().tint[1])
     assert(#H.created==0, 'no helper required when the native frames exist')
 end)
 
@@ -47,24 +48,17 @@ test('waits for the native module once and ignores unrelated loads', function()
     assert(#H.created==1 and next(H.listeners))
     H.LoadNative()
     H.Fire('UnrelatedAddon')
-    assert(not SwingTimerMainHandFrame.Background.color)
+    assert(SwingTimerMainHandFrame.Background.atlas == 'native-bg')
     H.Fire('Blizzard_SwingTimer')
     assert(SwingTimerMainHandFrame.Background.writes==1 and not next(H.listeners))
     H.Fire('Blizzard_SwingTimer')
     assert(SwingTimerMainHandFrame.Background.writes==1)
 end)
 
-test('border asset has a one-pixel edge and transparent center', function()
-    local file=assert(io.open('Border.tga', 'rb'))
-    local data=file:read('*a')
-    file:close()
-    assert(#data==18+8*8*4 and data:byte(3)==2 and data:byte(13)==8 and data:byte(15)==8)
-    for y=0,7 do
-        for x=0,7 do
-            local edge=x==0 or x==7 or y==0 or y==7
-            assert(data:byte(18+4*(8*y+x+1))==(edge and 255 or 0))
-        end
-    end
+test('no custom border asset is required', function()
+    local file = io.open('Border.tga', 'rb')
+    if file then file:close() end
+    assert(not file, 'obsolete custom artwork should be removed')
 end)
 
 if arg[1] then

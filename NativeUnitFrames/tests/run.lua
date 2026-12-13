@@ -44,6 +44,17 @@ local function makeRegion(kind)
     function r:SetWordWrap(w) self.wordWrap = w end
     function r:SetSnapToPixelGrid(v) self.snap = v end
     function r:SetTexelSnappingBias(v) self.bias = v end
+    function r:SetShown(v) self.shown = v end
+    function r:SetAlpha(v) self.alpha = v end
+    function r:SetTexture(v) self.texture = v end
+    function r:SetText(v) self.text = v end
+    function r:GetFont() return "Fonts/mock.ttf", 12, "" end
+    function r:SetFont(font, size, flags) self.font, self.fontSize, self.fontFlags = font, size, flags end
+    function r:SetMinMaxValues(min, max) self.min, self.max = min, max end
+    function r:SetValue(v) self.value = v end
+    function r:CreateMaskTexture() return makeRegion("MaskTexture") end
+    function r:AddMaskTexture(mask) self.mask = mask end
+    function r:RemoveMaskTexture(mask) assert(self.mask == mask); self.mask = nil end
     function r:Show() self.shown = true end
     function r:Hide() self.shown = false end
     function r:IsShown() return self.shown end
@@ -63,6 +74,18 @@ local function makeRegion(kind)
         self.tags = self.tags or {}
         self.tags[fs] = str
     end
+    function r:Untag(fs) if self.tags then self.tags[fs] = nil end end
+    function r:IsElementEnabled(name) return self[name] and not (self.disabled and self.disabled[name]) end
+    function r:EnableElement(name)
+        self.disabled = self.disabled or {}
+        self.disabled[name] = nil
+        self[name]:Show()
+    end
+    function r:DisableElement(name)
+        self.disabled = self.disabled or {}
+        self.disabled[name] = true
+        self[name]:Hide()
+    end
     function r:CreateAurasElement(opts)
         local a = makeRegion("AuraContainer")
         a.opts = opts
@@ -73,7 +96,7 @@ local function makeRegion(kind)
     return r
 end
 
-local function reset()
+local function reset(savedDB)
     combatLocked = false
     eventFrames = {}
     registeredStyle, activeStyle = nil, nil
@@ -81,7 +104,7 @@ local function reset()
     lemFrames = {}
     lemCallbacks = {}
     unitWatchState = {}
-    NativeUnitFramesDB = nil
+    NativeUnitFramesDB = savedDB
     _G.unpack = unpack
 
     UIParent = makeRegion("Frame")
@@ -96,6 +119,8 @@ local function reset()
     function UnitIsDeadOrGhost() return false end
     function UnitHealth() return 4250 end
     function UnitPower() return 1800 end
+    function UnitHealthMax() return 5000 end
+    function UnitPowerMax() return 2000 end
     function AbbreviateNumbers(n) return tostring(n) end
     function UnitThreatSituation() return 0 end
     function UnitClassification(u) return u == "target" and "elite" or "normal" end
@@ -158,8 +183,8 @@ test("spawns all 6 portrait-free unit frames with oUF and registers Edit Mode", 
     for _, u in ipairs({ "player", "target", "focus", "pet", "targettarget", "focustarget" }) do
         local f = spawnedUnits[u]
         assert(f and f.Health and f.Power and f.NativeBorder, "missing core widgets on " .. u)
-        assert(not f.Portrait, "must not create portrait widgets")
-        assert(lemFrames[u] and lemFrames[u].settings and #lemFrames[u].settings == 2)
+        assert(f.Portrait and not f.Portrait.shown and not f:IsElementEnabled("Portrait"), "portrait must be hidden and disabled by default")
+        assert(lemFrames[u] and lemFrames[u].settings and #lemFrames[u].settings >= 16)
     end
     assert(spawnedUnits.target.Auras and #spawnedUnits.target.Auras.groups == 2)
     assert(spawnedUnits.target.Castbar and spawnedUnits.focus.Castbar)
@@ -193,5 +218,111 @@ test("Edit Mode enter/exit toggles hidden unit frame previews and persists per-l
     loader.scripts.OnEvent(loader, "PLAYER_REGEN_ENABLED")
     assert(spawnedUnits.target.points[#spawnedUnits.target.points][4] == 310)
 end)
+
+local function option(unit, name)
+    for _, setting in ipairs(lemFrames[unit].settings) do
+        if setting.name == name then return setting end
+    end
+    error("missing setting: " .. name)
+end
+
+local function set(unit, name, value, layout)
+    option(unit, name).set(layout or "Modern", value)
+end
+
+test("PRD assets and native green are the default on every unit", function()
+    for _, frame in pairs(spawnedUnits) do
+        assert(frame.Health.barTex == "UI-HUD-CoolDownManager-Bar")
+        assert(frame.Power.barTex == frame.Health.barTex)
+        assert(frame.NativeHealthTrack.atlas == "UI-HUD-CoolDownManager-Bar-BG")
+        assert(frame.NativePowerTrack.atlas == frame.NativeHealthTrack.atlas)
+        assert(frame.Health.colorClass == false and frame.Health.colorReaction == false)
+        assert(frame.NativeText.hpRight.fontFlags == "OUTLINE")
+    end
+    assert(spawnedUnits.player.NativeBorder.top.color[4] == 0)
+end)
+
+test("color, text format and geometry settings apply without changing other layouts", function()
+    local f = spawnedUnits.player
+    local h = f.height
+    set("player", "Health color", "class")
+    assert(f.Health.colorClass and not f.Health.colorReaction)
+    set("player", "Health color", "reaction")
+    assert(not f.Health.colorClass and f.Health.colorReaction)
+    set("player", "Health text", "fraction")
+    assert(f.tags[f.NativeText.hpRight] == "[nativeui:hp]/[nativeui:maxhp]")
+    set("player", "Numbers", "full")
+    assert(f.tags[f.NativeText.hpRight] == "[curhp]/[maxhp]")
+    set("player", "Health text", "none")
+    assert(not f.NativeText.hpLeft.shown and not f.NativeText.hpRight.shown)
+    assert(f.tags[f.NativeText.hpRight] == nil)
+    set("player", "Power bar", "hide")
+    assert(not f.Power.shown and not f:IsElementEnabled("Power") and f.height < h)
+    set("player", "Power bar", "show")
+    assert(f.Power.shown and f:IsElementEnabled("Power"))
+    set("player", "Health height", 25)
+    assert(f.Health.height == 25)
+    lemCallbacks.layout("Another")
+    assert(f.Health.height == 20 and not f.Health.colorReaction)
+    lemCallbacks.layout("Modern")
+    assert(f.Health.height == 25 and f.Health.colorReaction)
+    assert(option("player", "Health color").default == "native")
+end)
+
+test("optional portraits switch masks and reclaim layout width", function()
+    local f = spawnedUnits.player
+    local oldLeft = f.Health.points[1][4]
+    set("player", "Portrait", "square")
+    assert(f.Portrait.shown and f:IsElementEnabled("Portrait") and f.NativePortraitTrack.shown)
+    assert(f.Health.points[1][4] > oldLeft and not f.Portrait.mask)
+    set("player", "Portrait", "round")
+    assert(f.Portrait.mask == f.NativePortraitMask and not f.NativePortraitTrack.shown)
+    set("player", "Portrait", "none")
+    assert(not f.Portrait.mask and not f.Portrait.shown and not f:IsElementEnabled("Portrait"))
+    assert(f.Health.points[1][4] == oldLeft)
+end)
+
+test("preview, castbar, auras, indicators and secondary visibility", function()
+    local f = spawnedUnits.target
+    lemCallbacks.enter()
+    assert(f.Health.value == 75 and f.NativeText.name.text == "Target Frame")
+    set("target", "Cast bar", "hide")
+    assert(not f:IsElementEnabled("Castbar") and not f.Castbar.shown)
+    assert(f.Auras.points[1][5] == -5)
+    set("target", "Auras", "hide")
+    assert(not f:IsElementEnabled("Auras") and not f.Auras.shown)
+    set("target", "Indicators", "hide")
+    assert(not f:IsElementEnabled("QuestIndicator"))
+    set("target", "Unit frame", "hide")
+    assert(f.shown, "hidden units must remain editable in preview")
+    lemCallbacks.exit()
+    assert(not f.shown and unitWatchState.target == false)
+    set("target", "Unit frame", "show")
+    assert(unitWatchState.target == true)
+end)
+
+test("deferred preview changes survive combat", function(_, loader)
+    local f = spawnedUnits.target
+    combatLocked = true
+    lemCallbacks.enter()
+    set("target", "Health height", 33)
+    assert(f.Health.height ~= 33 and unitWatchState.target == true)
+    combatLocked = false
+    loader.scripts.OnEvent(loader, "PLAYER_REGEN_ENABLED")
+    assert(f.Health.height == 33 and unitWatchState.target == false and f.shown)
+    lemCallbacks.exit()
+    assert(unitWatchState.target == true)
+end)
+
+do
+    local legacy = {layouts={Modern={player={point="TOP", x=44, y=-55, width=220, scale=110}}}}
+    reset(legacy)
+    local f = spawnedUnits.player
+    assert(f.width==220 and f.scale==1.1 and f.points[#f.points][4]==44)
+    assert(legacy.layouts.Modern.player.portrait == "none")
+    assert(legacy.layouts.Modern.player.healthColor == "native")
+    count=count+1
+    print("PASS old layout positions and scale survive migration")
+end
 
 print(("%d tests passed"):format(count))

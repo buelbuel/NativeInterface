@@ -5,6 +5,7 @@ local names = {"SwingTimerMainHandFrame", "SwingTimerOffHandFrame", "SwingTimerR
 local function texture(atlas, alpha, shown)
     local t = {atlas=atlas, alpha=alpha, shown=shown, writes=0, points={}}
     function t:SetColorTexture(...) self.writes=self.writes+1; self.color={...}; self.atlas=nil end
+    function t:SetAtlas(atlas) self.atlas=atlas; self.writes=self.writes+1 end
     function t:SetTexture(file) self.writes=self.writes+1; self.file=file; self.atlas=nil end
     function t:SetTextureSliceMargins(...) self.margins={...} end
     function t:SetTextureSliceMode(mode) self.sliceMode=mode end
@@ -21,6 +22,7 @@ function H.LoadNative()
         local bar = {alpha=0.4, value=0.65, min=0, max=1, width=170, height=10}
         local fill = texture('native-fill', 1, true)
         function bar:GetStatusBarTexture() return fill end
+        function bar:SetStatusBarTexture(atlas) fill:SetAtlas(atlas) end
         bar.Pip = texture('native-pip', 1, i==1)
         bar.TypeLabelShadow = texture('native-shadow', 1, i~=2)
         bar.TypeLabel = {shown=i~=2, color='red', font='GameFontHighlightSmall'}
