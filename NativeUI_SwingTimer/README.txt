@@ -1,27 +1,24 @@
-NativeUI SwingTimer 2.1.0 | WoW Forever 16001
+NativeUI SwingTimer 2.1.1 | WoW Forever 16001
 Requires NativeUI. See NativeUI/INSTALL.txt for upgrades.
 
 Enable Blizzard's swing timer. Under Settings > AddOns > NativeUI > Swing Timer
-choose the layout, appearance and direction for the current Edit Mode layout.
-The previous global layout and appearance seed new profiles.
+choose the presentation, appearance and direction for the current layout.
 
-Separate bars use each weapon's native position, size, scale and opacity.
-Use this mode in Blizzard Edit Mode to change individual weapon visibility,
-titles and countdowns. The addon never writes those settings.
+In Edit Mode, select Swing timers to move and size all three presentations.
+They share the saved group position and width. Separate bars now uses that
+position too. Blizzard's original weapon positions and sizes are untouched.
 
-For either grouped layout, enable Swing Timer in Edit Mode and select the
-Swing timers group to drag or resize it. The two modes share a position.
-Switching to Separate preserves it and restores the native selections.
-Hidden and unequipped weapons are excluded even in the grouped preview.
-If all weapons are hidden, use Separate to re-enable one. Idle preview
-samples are illustrative. No timers run in the addon.
+Separate bars gives each weapon a track. Combined stack packs the rows
+inside one surround. Single track divides one bar into equal sections for
+the visible weapons. MH, OH and R identify main hand, off hand and ranged.
+The old marker style now uses its saved thickness for a thin horizontal fill.
+Text sets a minimum height of 22 including the frame.
 
-Combined stack packs visible weapons into lanes. Single track always shows
-one track. Main hand (amber), off hand (blue) and ranged (green) occupy
-different parts of the marker height so simultaneous swings stay distinct.
-Native titles become MH, OH and R on a shared row with optional native times.
-Native bevel, compact weapon texture and minimal line change the track.
-Single track always uses markers. Direction never changes countdown text. If progress is restricted,
-Remaining fills right to left to preserve marker direction without arithmetic.
+Choose Separate bars and check Swing Timer in Edit Mode to access Blizzard's
+individual handles for visibility, title, countdown and opacity. Use these
+handles to re-enable a hidden timer. Only eligible weapons appear in the
+group. Idle Edit Mode samples are illustrative. Blizzard supplies progress,
+range and countdowns. For restricted progress, Remaining fills right to left
+without doing arithmetic on the value.
 
 In the source checkout, run bash tests/check.sh from the repository root.

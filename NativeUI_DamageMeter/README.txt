@@ -1,4 +1,4 @@
-NativeUI DamageMeter 2.1.0 | WoW Forever 16001
+NativeUI DamageMeter 2.1.1 | WoW Forever 16001
 Requires NativeUI. See NativeUI/INSTALL.txt for upgrades.
 
 Enable Blizzard's damage meter and use native Edit Mode for dimensions,

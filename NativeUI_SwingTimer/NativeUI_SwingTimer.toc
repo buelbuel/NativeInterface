@@ -2,7 +2,7 @@
 ## Title: Swing Timer
 ## Notes: Weapon tracks powered by Blizzard swing timers.
 ## Author: buelbuel
-## Version: 2.1.0
+## Version: 2.1.1
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 ## Group: NativeUI
 ## Dependencies: NativeUI

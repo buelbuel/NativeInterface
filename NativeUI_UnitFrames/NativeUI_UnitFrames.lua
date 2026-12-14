@@ -17,7 +17,6 @@ local BORDER_COLORS = {
     worldboss = { 1.00, 0.78, 0.38, 1 },
     rare      = { 0.72, 0.74, 0.78, 1 },
     rareelite = { 0.78, 0.80, 0.84, 1 },
-    threat    = { 0.85, 0.22, 0.18, 1 },
 }
 
 local indices = Enum.EditModeUnitFrameSystemIndices
@@ -132,14 +131,49 @@ local function CreateBorder(frame)
     return b
 end
 
+-- PlayerFrame.xml puts the 60px portrait at (24,19) and StatusTexture
+-- at (17,14). Preserve the ring around (37,35) and stretch only the name
+-- highlight, which ends at the Camelot health bar (y=46).
+local function CreateThreatGlow(frame)
+    local atlas = "UI-HUD-UnitFrame-Player-PortraitOn-Status"
+    local info = C_Texture.GetAtlasInfo(atlas)
+    local split = 74 / info.width
+    local function Slice(left, right, top, bottom)
+        local texture = PixelSnap(frame:CreateTexture(nil, "BORDER"))
+        texture:SetAtlas(atlas)
+        texture:SetTexCoord(left, right, top, bottom)
+        texture:SetVertexColor(1, 0, 0)
+        texture:Hide()
+        -- Match PlayerFrame_OnUpdate's half-second fades without a Lua clock.
+        local pulse = texture:CreateAnimationGroup()
+        pulse:SetLooping("REPEAT")
+        for order = 1, 2 do
+            local fade = pulse:CreateAnimation("Alpha")
+            fade:SetOrder(order)
+            fade:SetDuration(0.5)
+            fade:SetFromAlpha(order == 1 and 1 or 55/255)
+            fade:SetToAlpha(order == 1 and 55/255 or 1)
+        end
+        texture.pulse = pulse
+        return texture
+    end
+    frame.ThreatRing = Slice(0, split, 0, 1)
+    frame.ThreatHeader = Slice(split, 1, 8 / info.height, 32 / info.height)
+    frame.threatAtlasHeight = info.height
+end
+
+local function ShowGlow(texture, shown)
+    texture:SetShown(shown)
+    if texture.pulse:IsPlaying() ~= shown then texture.pulse:SetPlaying(shown) end
+end
+
 local function UpdateFrameBorder(self)
     if not self.NativeBorder or not self.__unit then return end
     local unit = self.__unit
-    local threat = UnitThreatSituation and UnitThreatSituation(unit)
-    if (not issecretvalue or not issecretvalue(threat)) and threat and threat >= 2 then
-        self.NativeBorder:SetColor(BORDER_COLORS.threat)
-        return
-    end
+    local threat = UnitExists(unit) and UnitThreatSituation(unit)
+    local active = not issecretvalue(threat) and (threat or 0) >= 2
+    ShowGlow(self.ThreatRing, active and self.Portrait:IsShown())
+    ShowGlow(self.ThreatHeader, active)
     local classif = UnitClassification and UnitClassification(unit)
     if (not issecretvalue or not issecretvalue(classif)) and classif and BORDER_COLORS[classif] then
         self.NativeBorder:SetColor(BORDER_COLORS[classif])
@@ -274,6 +308,7 @@ local INDICATORS = {"RaidTargetIndicator", "LeaderIndicator", "GroupRoleIndicato
 
 local function PreviewMissingUnit(frame, saved)
     if not editingPreview or UnitExists(frame.__unit) then return end
+    UpdateFrameBorder(frame)
     frame.Health:SetMinMaxValues(0, 100)
     frame.Health:SetValue(75)
     frame.Health:SetStatusBarColor(frame.colors.health:GetRGB())
@@ -433,6 +468,17 @@ local function ApplyUnitLayout(unit)
     portrait:SetShown(portraitSize > 0)
     frame.NativePortraitTrack:SetShown(portraitSize > 0 and saved.portrait == "square")
 
+    local ring = frame.ThreatRing
+    local scale = math.max(1, portraitSize) / 60
+    ring:SetSize(74 * scale, frame.threatAtlasHeight * scale)
+    ring:SetPoint("TOPLEFT", portrait, "TOPLEFT", -7 * scale, 5 * scale)
+    -- Keep only a narrow highlight above health when the header is hidden.
+    local glow = frame.ThreatHeader
+    glow:SetHeight(headerH > 0 and headerH + 2 or 6)
+    glow:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", left-2, -headerH-1)
+    glow:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -right+3, -headerH-1)
+    UpdateFrameBorder(frame)
+
     for _, name in ipairs(INDICATORS) do SetElement(frame, name, saved.indicators == "show") end
     if frame.PlayerReadyCheck then frame.PlayerReadyCheck:SetAlpha(saved.indicators == "show" and 1 or 0) end
 
@@ -535,7 +581,7 @@ local function BuildUnitFrame(self, unit)
     self:SetClampedToScreen(true)
 
     -- Reuse the PRD textures on our own secure frames. The small independent
-    -- classification/threat accent is transparent in normal state.
+    -- classification accent is transparent in normal state.
     self.NativeBorder = CreateBorder(self)
     if PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR and self.colors then
         self.colors = setmetatable({health = PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR}, {__index = self.colors})
@@ -673,7 +719,7 @@ local function BuildUnitFrame(self, unit)
         self.QuestIndicator = quest
     end
 
-    -- Classification & threat border color updates.
+    CreateThreatGlow(self)
     self:RegisterEvent("UNIT_CLASSIFICATION_CHANGED", UpdateFrameBorder)
     self:RegisterEvent("UNIT_THREAT_SITUATION_UPDATE", UpdateFrameBorder)
     UpdateFrameBorder(self)

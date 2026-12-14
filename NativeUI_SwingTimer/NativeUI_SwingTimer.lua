@@ -13,7 +13,7 @@ local defaults = {layout="separate", style="slim", direction="elapsed",
     width=240, height=16, spacing=3, thickness=4}
 local options = {
     layout={{"separate","Separate bars"},{"stack","Combined stack"},{"rail","Single track"}},
-    style={{"resource","Native bevel"},{"slim","Compact texture"},{"marker","Minimal markers"}},
+    style={{"resource","Native bevel"},{"slim","Compact texture"},{"marker","Thin fill"}},
     direction={{"elapsed","Elapsed (fills)"},{"remaining","Remaining (right to left)"}},
 }
 
@@ -39,25 +39,13 @@ end
 local Snap = UI.Smooth
 
 local function Track(parent)
-    local t = Snap(parent:CreateTexture(nil, "BACKGROUND"))
-    t:Hide()
-    return t
-end
-
-local function PaintTrack(t, bar, style)
-    t:ClearAllPoints()
-    if style == "resource" then
-        UI.Track(t, bar)
-    elseif style == "slim" then
-        t:SetAtlas("ui-damagemeters-bar-shadowbg")
-        t:SetAllPoints(bar)
-    else
-        t:SetColorTexture(0.47, 0.39, 0.28, 0.8)
-        t:SetHeight(2)
-        t:SetPoint("LEFT", bar)
-        t:SetPoint("RIGHT", bar)
-    end
-    t:Show()
+    local background = Snap(parent:CreateTexture(nil, "BACKGROUND"))
+    background:SetAtlas("ui-swingtimerbar-background")
+    background:SetAllPoints(parent)
+    local border = Snap(parent:CreateTexture(nil, "BORDER"))
+    border:SetAtlas("ui-swingtimerbar-frame")
+    border:SetAllPoints(parent)
+    return background, border
 end
 
 local function Label(parent)
@@ -72,7 +60,7 @@ end
 local function Progress(e)
     if not e.visible then return end
     local source = e.frame.StatusBar
-    local running = source.Pip:IsShown()
+    local running = e.frame:HasSwingTimer()
     local sample = e.frame.isInEditMode and not running
     local value = sample and e.sample or source:GetValue()
     -- SetValue accepts restricted values. If a client restricts this
@@ -81,13 +69,9 @@ local function Progress(e)
     if e.reverse ~= reverse then
         e.reverse = reverse
         e.bar:SetReverseFill(reverse)
-        local edge = reverse and "LEFT" or "RIGHT"
-        e.pip:ClearAllPoints()
-        e.pip:SetPoint(edge, e.bar:GetStatusBarTexture(), edge, 0, e.offset)
     end
     if e.remaining and not reverse and (running or sample) then value = 1 - value end
     e.bar:SetValue(value)
-    e.pip:SetShown(running or sample)
     if e.showTime then
         e.time:SetText(sample and e.sampleTime or source.TimeLabel:GetText())
     end
@@ -99,13 +83,14 @@ local function TrackOpacity()
         if lane.visible then opacity = math.max(opacity, lane.view:GetAlpha()) end
     end
     group.track:SetAlpha(opacity)
+    group.border:SetAlpha(opacity)
 end
 
 local function Range(e)
     if not e.visible then return end
     local f = e.frame
     local alpha = f.StatusBar:GetAlpha()
-    e.view:SetAlpha(alpha * (e.grouped and f:GetAlpha() or 1))
+    e.view:SetAlpha(alpha * f:GetAlpha())
     if group.track:IsShown() then TrackOpacity() end
     if f:IsOutOfRange() then
         e.title:SetTextColor(1,0.2,0.2)
@@ -119,11 +104,12 @@ local function Range(e)
 end
 
 local function CreateLane(frame, short, r, g, b, sample, sampleTime)
-    local view = CreateFrame("Frame", nil, frame)
+    local view = CreateFrame("Frame", nil, group)
+    view:SetClipsChildren(true)
     local bar = CreateFrame("StatusBar", nil, view)
     bar:SetMinMaxValues(0,1)
-    local pip = Snap(bar:CreateTexture(nil, "ARTWORK", nil, 2))
-    local e = {frame=frame, view=view, bar=bar, pip=pip, track=Track(view),
+    local track, border = Track(view)
+    local e = {frame=frame, view=view, bar=bar, track=track, border=border,
         title=Label(bar), time=Label(bar), short=short, r=r, g=g, b=b,
         sample=sample, sampleTime=sampleTime}
     -- Do not hide the timer itself. OnHide destroys its active swing.
@@ -137,83 +123,62 @@ local function CreateLane(frame, short, r, g, b, sample, sampleTime)
     return e
 end
 
-local function PositionText(e, rail, slot, slots, width)
+-- Keep a fixed gap between the abbreviation and the countdown. Changing
+-- digits must not shift the label or the position of the next weapon.
+local function PositionText(e)
     local source = e.frame.StatusBar
     local title, time = e.title, e.time
     local showTitle = source.TypeLabel:IsShown()
     e.showTime = source.TimeLabel:IsShown()
-    e.coloredTime = rail and not showTitle
+    e.coloredTime = not showTitle
     title:SetShown(showTitle)
     time:SetShown(e.showTime)
+    title:SetText(e.short)
     title:ClearAllPoints()
     time:ClearAllPoints()
-    if not (showTitle or e.showTime) then return end
-
-    local cell = rail and width / slots or width
-    local x = rail and (slot - 0.5) * cell or width / 2
-    local y = rail and -7 or 0
-    local anchor = rail and "TOPLEFT" or "LEFT"
-    local compact = rail or cell < 128
-    local reserve = e.showTime and math.min(40, cell * 0.54) or 0
-    title:SetText(compact and e.short or source.TypeLabel:GetText())
-    local pairWidth = rail and e.showTime and math.min(cell,72) or cell
-    title:SetWidth(math.max(1, pairWidth - reserve - 8))
-    time:SetWidth(math.max(1, reserve))
-    if rail and not (showTitle and e.showTime) then
-        local single = showTitle and title or time
-        single:SetJustifyH("CENTER")
-        single:SetPoint("CENTER", e.view, anchor, x, y)
+    if showTitle and e.showTime then
+        title:SetPoint("RIGHT", e.view, "CENTER", -5, 0)
+        time:SetPoint("LEFT", e.view, "CENTER", 0, 0)
     else
-        local half = pairWidth / 2
-        title:SetJustifyH("LEFT")
-        time:SetJustifyH("RIGHT")
-        title:SetPoint("LEFT", e.view, anchor, x-half+4, y)
-        time:SetPoint("RIGHT", e.view, anchor, x+half-4, y)
+        title:SetPoint("CENTER", e.view)
+        time:SetPoint("CENTER", e.view)
     end
 end
 
-local function DrawLane(e, p, index, count, slot, slots, height, gap)
+local function DrawLane(e, p, index, count, height, stride)
+    local view, bar = e.view, e.bar
+    local separate = p.layout == "separate"
     local rail = p.layout == "rail"
-    local view, bar, pip = e.view, e.bar, e.pip
-    local parent = e.grouped and group or e.frame
-    if view:GetParent() ~= parent then view:SetParent(parent) end
-    view:ClearAllPoints()
-    if p.layout == "stack" then
-        view:SetSize(p.width, height)
-        view:SetPoint("TOPLEFT", group, "TOPLEFT", 0, -(index-1)*(height+gap))
-    else
-        view:SetAllPoints(parent)
-    end
-    local width = e.grouped and p.width or parent:GetWidth()
-    if not e.grouped then height = parent:GetHeight() end
-    local bevel = p.style == "resource"
-    local inset = bevel and 6 or 3
-    local h = math.max(3, height - (bevel and 8 or 2))
-    if p.style == "slim" then h = math.min(h, height * 0.64) end
-    if rail then h = math.max(h, count * 3) end
-    bar:ClearAllPoints()
-    bar:SetSize(math.max(1,width-2*inset), h)
-    bar:SetPoint("CENTER", view, "CENTER", 0, rail and slots > 0 and -8 or 0)
-    bar:SetStatusBarTexture(bevel and UI.fill or e.frame.barTexture)
-    local fill = Snap(bar:GetStatusBarTexture())
-    local marker = rail or p.style == "marker"
-    fill:SetAlpha(marker and 0 or 1)
-    if bevel then bar:SetStatusBarColor(e.r,e.g,e.b) else bar:SetStatusBarColor(1,1,1) end
-    pip:SetWidth(marker and p.thickness or 2)
-    -- Separate vertical notches stay readable even at identical progress.
-    local segment = rail and h / count or h
-    pip:SetHeight(segment)
-    e.offset = rail and h/2-(index-0.5)*segment or 0
-    e.reverse = nil
-    if marker then pip:SetColorTexture(e.r,e.g,e.b,1)
-    else pip:SetColorTexture(1,0.88,0.64,1) end
+    -- Forever's SwingTimerFrameTemplate insets the fill by 5 horizontally
+    -- and 4 vertically. Shared tracks need that margin only at the outside.
+    local width = p.width - 10
+    local x, y = 5, 4 + (index-1)*stride
+    local h = height - 8
     if rail then
-        e.track:Hide()
-        if index == 1 then PaintTrack(group.track, bar, p.style) end
-    else
-        PaintTrack(e.track, bar, p.style)
+        width = (width - (count-1)*2) / count
+        x = x + (index-1)*(width+2)
+    elseif separate then
+        x, y = 0, y-4
     end
-    PositionText(e, rail, slot, slots, width)
+    view:ClearAllPoints()
+    view:SetPoint("TOPLEFT", group, "TOPLEFT", x, -y)
+    view:SetSize(separate and p.width or width, separate and height or h)
+    e.track:SetShown(separate)
+    e.border:SetShown(separate and p.style == "resource")
+
+    -- The old marker preference now draws a thin, continuous fill.
+    if p.style == "marker" then h = math.min(h, p.thickness) end
+    bar:SetSize(width, h)
+    bar:SetPoint("CENTER", view)
+    if p.style == "slim" then
+        bar:SetStatusBarTexture(e.frame.barTexture)
+        bar:SetStatusBarColor(1,1,1)
+    else
+        bar:SetStatusBarTexture(UI.fill)
+        bar:SetStatusBarColor(e.r,e.g,e.b)
+    end
+    Snap(bar:GetStatusBarTexture())
+    PositionText(e)
     e.remaining = p.direction == "remaining"
     view:Show()
     Range(e)
@@ -225,12 +190,8 @@ local function GroupSource(e, grouped)
     local f = e.frame
     if grouped and e.grouped and not f.ignoreInLayout then
         -- The action-bar override manager can reset this flag.
-        if InCombatLockdown() then
-            pending = true
-        else
-            f.ignoreInLayout = true
-            f.layoutParent:MarkDirty()
-        end
+        f.ignoreInLayout = true
+        if f.layoutParent then f.layoutParent:MarkDirty() end
     end
     if grouped ~= e.grouped then
         if grouped then
@@ -246,58 +207,43 @@ local function GroupSource(e, grouped)
     if grouped and f.isHighlighted then f:ClearHighlight() end
 end
 
-local applied
 local function Refresh()
     queued = false
     if not entries then return end
     local p = Profile()
-    local grouped = p.layout ~= "separate"
-    -- Defer changes to Blizzard's managed layout. Ordinary combat show/hide
-    -- only reflows our own views, never the native timer frames.
-    pending = InCombatLockdown() and entries[1].grouped ~= grouped
-    if pending then
-        if not applied then return end
-        p = applied
-        grouped = p.layout ~= "separate"
-    else
-        applied = CopyTable(p)
-    end
-    local count, slots = 0, 0
+    local count, hasText = 0, false
+    pending = InCombatLockdown()
     for _, e in ipairs(entries) do
         local f = e.frame
-        GroupSource(e, grouped)
-        -- In Edit Mode all source frames are shown. Forever registers
-        -- range checks exactly for enabled, equipped, non-hidden timers.
-        -- Calling ShouldHandleSwing here would re-read restricted speeds.
-        e.visible = f:IsShown() and (not grouped or not f.isInEditMode or f:IsRangeCheckEnabled())
-        e.hasText = f.StatusBar.TypeLabel:IsShown() or f.StatusBar.TimeLabel:IsShown()
+        -- Separate exposes Blizzard's weapon settings handles in Edit Mode.
+        -- Neither those handles nor the managed layout position our artwork.
+        if not pending then GroupSource(e, not (f.isInEditMode and p.layout == "separate")) end
+        e.visible = f:IsShown() and (not f.isInEditMode or f:IsRangeCheckEnabled())
         if e.visible then
             count = count + 1
-            if e.hasText then slots = slots + 1 end
+            hasText = hasText or f.StatusBar.TypeLabel:IsShown() or f.StatusBar.TimeLabel:IsShown()
         else
             e.view:Hide()
         end
     end
-    group.track:Hide()
-    local rail = p.layout == "rail"
-    local gap = p.spacing
-    local height = p.height
-    if grouped then
-        if not rail and slots > 0 then height = math.max(14, height) end
-        group:ClearAllPoints()
-        group:SetPoint(p.point, UIParent, p.point, p.x, p.y)
-        group:SetSize(p.width, rail and height + (slots > 0 and 16 or 0)
-            or height + math.max(0,count-1)*(height+gap))
-    end
-    group:SetShown(grouped and count > 0)
-    local index, slot = 0, 0
+    if count == 0 then group:Hide(); return end
+
+    local separate = p.layout == "separate"
+    local height = math.max(p.height, hasText and 22 or 12)
+    local stride = p.layout == "rail" and 0 or (separate and height or height-8) + p.spacing
+    group:ClearAllPoints()
+    group:SetPoint(p.point, UIParent, p.point, p.x, p.y)
+    group:SetSize(p.width, height + (count-1)*stride)
+    group.track:SetShown(not separate)
+    group.border:SetShown(not separate and p.style == "resource")
+    local index = 0
     for _, e in ipairs(entries) do
         if e.visible then
             index = index + 1
-            if e.hasText then slot = slot + 1 end
-            DrawLane(e, p, index, count, slot, slots, height, gap)
+            DrawLane(e, p, index, count, height, stride)
         end
     end
+    group:Show()
 end
 
 local function Schedule()
@@ -332,17 +278,14 @@ local function Controls()
         return setting
     end
     Add("layout","Layout",nil,nil,nil,
-        "Per Edit Mode layout. Use Separate bars to edit Blizzard weapon settings. Grouped layouts move together in Edit Mode.")
+        "Drag Swing timers in Edit Mode to position all three presentations. Choose Separate bars to edit Blizzard weapon settings.")
     Add("style","Appearance",nil,nil,nil,
-        "Single track always uses colored markers. Appearance changes its shared track.")
+        "Single track puts each weapon in its own section of the same bar.")
     Add("direction","Progress",nil,nil,nil,"Countdown text always shows Blizzard's remaining time.")
     Add("width","Group width",200,480,4)
-    Add("height","Lane or track height",12,32,1,"Text lanes use at least 14. Single track adds a shared text row when needed.")
-    Add("spacing","Lane spacing",0,12,1).hidden = function(name) return Profile(name).layout ~= "stack" end
-    Add("thickness","Marker width",2,8,1).hidden = function(name)
-        local p = Profile(name)
-        return p.layout ~= "rail" and p.style ~= "marker"
-    end
+    Add("height","Lane or track height",12,32,1,"Text needs at least 22 including the frame.")
+    Add("spacing","Lane spacing",0,12,1).hidden = function(name) return Profile(name).layout == "rail" end
+    Add("thickness","Fill height",2,8,1).hidden = function(name) return Profile(name).style ~= "marker" end
 end
 Controls()
 
@@ -368,14 +311,14 @@ local function InstallFrames()
     group:SetRolesets("swingTimers")
     group:SetClampedToScreen(true)
     group:Hide()
-    group.track = Track(group)
+    group.track, group.border = Track(group)
     entries = {
         CreateLane(SwingTimerMainHandFrame, "MH", 1,0.76,0.35, 0.74,"0.6"),
         CreateLane(SwingTimerOffHandFrame, "OH", 0.47,0.78,1, 0.40,"1.2"),
         CreateLane(SwingTimerRangedFrame, "R", 0.56,0.90,0.42, 0.20,"2.4"),
     }
     for _, e in ipairs(entries) do
-        for _, script in ipairs({"OnShow","OnHide","OnSizeChanged"}) do e.frame:HookScript(script,Schedule) end
+        for _, script in ipairs({"OnShow","OnHide"}) do e.frame:HookScript(script,Schedule) end
         for _, method in ipairs({"SetIsInEditMode","HighlightSystem","SetAlpha","UpdateSystemSettingVisibility",
             "UpdateSystemSettingShowBarTitle","UpdateSystemSettingShowTime","UpdateFrameState"}) do
             hooksecurefunc(e.frame, method, Schedule)

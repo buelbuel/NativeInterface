@@ -1,4 +1,4 @@
-# NativeUI 2.1.0 for WoW Forever
+# NativeUI 2.1.1 for WoW Forever
 
 **Upgrading from the four separate add-ons?** Exit WoW and follow
 [the migration steps](NativeUI/INSTALL.txt) **before your first login**.
@@ -18,7 +18,7 @@ Checkboxes control the next load for this character. Reload to apply.
 | [Minimap](NativeUI_Minimap/README.txt) | Hide the compartment in NativeUI > Minimap. Move and scale in Edit Mode. |
 | [Unit Frames](NativeUI_UnitFrames/README.txt) | Drag Blizzard’s Edit Mode handles. Customize appearance in the attached NativeUI sections. |
 | [Damage Meter](NativeUI_DamageMeter/README.txt) | Use Blizzard's native meter and Edit Mode settings. |
-| [Swing Timer](NativeUI_SwingTimer/README.txt) | Choose a presentation in NativeUI > Swing Timer. Move and size groups in Edit Mode. |
+| [Swing Timer](NativeUI_SwingTimer/README.txt) | Choose a presentation in NativeUI > Swing Timer. Move and size the shared group in Edit Mode. |
 
 ## Unit frame placement in 2.1.0
 
@@ -33,9 +33,10 @@ After successful Unit Frames startup, NativeUI removes only its old unit
 frame `point`, `x` and `y` fields across layouts. It never writes these values
 to Blizzard. Width, scale and other appearance choices stay per layout.
 
-Minimap, Damage Meter and separate swing timers already use native placement.
-Forever exposes three individual timer systems. Only the combined stack and
-rail share a NativeUI group position.
+Minimap and Damage Meter use native placement. All three Swing Timer
+presentations use one NativeUI group position per Edit Mode layout. On
+upgrade, Separate bars adopts the existing group position and width. The
+individual Blizzard positions stay saved for use with the module disabled.
 
 ## Diagnostics and recovery
 
@@ -88,12 +89,18 @@ art for slim lanes. Keep the existing square map border.
   CreateSettingsButtonInitializer. Omitting it stopped the entire category
   before RegisterAddOnCategory. Blizzard_Settings.lua, Blizzard_Setting.lua
   and Blizzard_SettingsInbound.lua define control and proxy contracts.
-* Blizzard_SwingTimer, SwingTimerDocumentation, EditModeSwingTimerSystemMixin,
-  ManagedFrameSystem and LayoutFrame. The renderer follows native SetValue
-  and formatted countdown writes, pip visibility, range and opacity. Only
-  the artwork and child status bar are hidden. Grouping clears the individual
-  highlights and excludes sources from managed spacing via ignoreInLayout.
-  Recheck these integration points when upgrading Forever.
+* Blizzard_SwingTimer/Blizzard_SwingTimer.xml and .lua supply the track
+  art, fill insets, HasSwingTimer, progress, formatted time and range.
+  SimpleFrameAPI and SimpleStatusBarAPI document clipping and restricted
+  values. EditModeSwingTimerSystemMixin, ManagedFrameSystem and LayoutFrame
+  govern the original timers. Keep them running with their artwork hidden.
+  Separate bars exposes their settings handles while editing.
+* Blizzard_UnitFrame/Mainline/PlayerFrame.xml and PlayerFrame.lua distinguish
+  the pulsing portrait and name StatusTexture from the full FrameFlash.
+  Camelot/PlayerFrame.lua defines the status and health offsets. NativeUI
+  uses the status artwork for its existing threat threshold. See generated
+  TextureUtils, SimpleTextureBaseAPI, SimpleAnimGroupAPI, SimpleAnimAlphaAPI
+  and UnitDocumentation for atlas dimensions, fades and restricted threat.
 * Blizzard_PersonalResourceDisplay XML and Lua, UnitDocumentation, UnitFrame,
   UnitHealPredictionCalculator and CustomAuraContainer. oUF owns secure
   clicks, unit watching, vehicle switching and prediction. Its Spawn calls
@@ -172,9 +179,15 @@ artifact. Unpack GitHub's artifact wrapper to get the installable ZIP.
       track and confirm one rail during play and Edit Mode. Add an off hand,
       overlap swings, swap weapons, change speed, move out of range, toggle
       combat-only visibility, enter a vehicle and disable the global timer.
-- [ ] Move and resize the group, change spacing, switch layouts, copy,
-      rename, reset and reload. Confirm native separate positions return
-      and bottom-managed bars leave no gaps or duplicate drag targets.
+- [ ] Move Swing timers, then cycle all presentations at minimum and maximum
+      width. Verify a stable anchor, readable MH/OH/R pairs and bounded fills
+      in both directions. Check the first and last pixels, idle and overlapping
+      swings. Test Separate's native visibility and label handles. Copy,
+      rename, reset and reload layouts. Check for gaps above the action bars.
+- [ ] Gain and lose aggro with round, square and hidden portraits. Compare
+      the pulse and header falloff against the vanilla player frame. Check
+      that resizing keeps the ring centered and bars clear. Hide the name and
+      level, switch targets and enter Edit Mode to check for stale glows.
 - [ ] Check target/menu clicks, tooltips, casts, independent aura filters,
       simultaneous indicators, incoming heals and shields. Change targets,
       pets and vehicles in combat. Check restricted values, blocked actions

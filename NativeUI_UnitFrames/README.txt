@@ -1,4 +1,4 @@
-NativeUI UnitFrames 2.1.0 | WoW Forever 16001
+NativeUI UnitFrames 2.1.1 | WoW Forever 16001
 Requires NativeUI. See NativeUI/INSTALL.txt for upgrades.
 
 This module bundles oUF. The core supplies LibEditMode v20.
@@ -18,6 +18,10 @@ power text offer current, maximum, percentage, current / maximum, current
 with percentage or hidden. Abbreviation applies to numeric values. Text
 bars use at least 11 units of height and cap digit size for fit. Wide full
 values can truncate on narrow frames. Portrait size is limited by geometry.
+
+Aggro uses Blizzard's pulsing portrait and name highlight. With portraits
+off, only the header glows. Hiding both name and level leaves a narrow
+highlight above health. The threat threshold and classification accents are unchanged.
 
 Target and focus have independent cast, buff and debuff controls. An old
 Auras preference initializes both filters. Blizzard supplies Edit Mode aura
