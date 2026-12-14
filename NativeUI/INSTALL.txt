@@ -1,13 +1,13 @@
-NativeUI 2.0.1 for WoW Forever (16001)
+NativeUI 2.0.2 for WoW Forever (16001)
 
 Fresh install
-Extract NativeUI-2.0.1.zip into _forever_/Interface/AddOns. NativeUI and
+Extract NativeUI-2.0.2.zip into _forever_/Interface/AddOns. NativeUI and
 the four NativeUI_* directories must be siblings. Keep NativeUI enabled.
 Select modules at character selection or in Settings > AddOns > NativeUI.
 Labels show this session's state. Checkboxes select the next load for this
 character. Click Reload UI outside combat to apply changes.
 
-Upgrading from NativeUI 2.0.0
+Upgrading from NativeUI 2.0.0 or 2.0.1
 Exit WoW and replace all five suite folders together. Keep WTF intact.
 Skip the importer. Run /nativeui status after login. If unit frames fail,
 capture the first Lua error and status output. Outside combat, /nativeui

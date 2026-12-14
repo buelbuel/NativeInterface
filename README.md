@@ -1,4 +1,4 @@
-# NativeUI 2.0.1 for WoW Forever
+# NativeUI 2.0.2 for WoW Forever
 
 **Upgrading from the four separate add-ons?** Exit WoW and follow
 [the migration steps](NativeUI/INSTALL.txt) **before your first login**.
@@ -86,6 +86,12 @@ art for slim lanes. Keep the existing square map border.
   anchors, dimensions, health and secure bindings, with the player shown.
   Check this order when updating oUF. A failure during suppression requires
   a reload to restore Blizzard's event handlers.
+* Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua applies
+  `UntrustedLayoutScriptExecution` when adding an aura group. As documented
+  in Blizzard_APIDocumentationGenerated/ForbiddenAspectConstantsDocumentation.lua,
+  the restriction propagates to children and anchored objects. Keep the
+  container anchored to the unit frame. Blizzard_CustomAuraContainer.xml
+  enables native samples from Blizzard_FrameXMLUtil/EditModeAuraDataProvider.lua.
 * Blizzard_DamageMeter entry, session and source templates and mixins.
   Keep native data, row styles, sizing, opacity controls and mouse handlers.
   No combat log parser or independent session state.
@@ -120,6 +126,9 @@ artifact. Unpack GitHub's artifact wrapper to get the installable ZIP.
       Check focus, pet, target of target and focus target. Verify all six
       status lines, positions, sizes, intentionally hidden units and watches.
       Move frames, switch layouts and reload. Compare against pre-upgrade data.
+- [ ] Enter Edit Mode with no target or focus. Toggle buffs, debuffs and
+      cast bars independently. Check native samples, exit Edit Mode and
+      select live units. Confirm real auras return without anchor errors.
 - [ ] In a disposable development copy, throw a Lua error inside the target
       style. Check the original frames still work, partial replacements are
       hidden and status identifies the failure. Inject an error in a module

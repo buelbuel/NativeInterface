@@ -287,11 +287,6 @@ local function PreviewMissingUnit(frame, saved)
     if frame.preview then
         local preview = frame.preview
         preview.cast:SetShown(saved.castbar == "show")
-        preview.buff:SetShown(saved.buffs == "show")
-        preview.debuff:SetShown(saved.debuffs == "show")
-        preview.buff:ClearAllPoints()
-        preview.buff:SetPoint("TOPLEFT", frame.Auras, "TOPLEFT",
-            saved.debuffs == "show" and frame.Auras.size + 6 or 0, 0)
         preview:Show()
     end
     local text = frame.NativeText
@@ -720,7 +715,8 @@ local function BuildUnitFrame(self, unit)
         auras.buffKey = auras:AddGroup("HELPFUL", { maxFrameCount = 16 })
         self.Auras = auras
 
-        -- Samples never enter the live aura container or cast duration binding.
+        -- CustomAuraContainerTemplate supplies Edit Mode samples. AddGroup
+        -- restricts layout dependents, so keep our cast preview on the unit frame.
         local preview = CreateFrame("Frame", nil, self)
         preview:SetAllPoints(self)
         preview:Hide()
@@ -733,13 +729,6 @@ local function BuildUnitFrame(self, unit)
         local label = preview.cast:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         label:SetPoint("CENTER")
         label:SetText("Cast bar")
-        preview.buff = preview:CreateTexture(nil, "ARTWORK")
-        preview.buff:SetSize(auras.size, auras.size)
-        preview.buff:SetTexture("Interface\\Icons\\Spell_Holy_WordFortitude")
-        preview.debuff = preview:CreateTexture(nil, "ARTWORK")
-        preview.debuff:SetPoint("TOPLEFT", auras)
-        preview.debuff:SetSize(auras.size, auras.size)
-        preview.debuff:SetTexture("Interface\\Icons\\Spell_Shadow_ShadowWordPain")
         self.preview = preview
     end
 end

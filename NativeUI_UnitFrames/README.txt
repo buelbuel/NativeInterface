@@ -1,4 +1,4 @@
-NativeUI UnitFrames 2.0.1 | WoW Forever 16001
+NativeUI UnitFrames 2.0.2 | WoW Forever 16001
 Requires NativeUI. See NativeUI/INSTALL.txt for upgrades.
 
 This module bundles oUF. The core supplies LibEditMode v20.
@@ -14,8 +14,8 @@ bars use at least 11 units of height and cap digit size for fit. Wide full
 values can truncate on narrow frames. Portrait size is limited by geometry.
 
 Target and focus have independent cast, buff and debuff controls. An old
-Auras preference initializes both filters. Missing units have illustrative
-preview values and sample icons. Hidden frames stay selectable in Edit Mode.
+Auras preference initializes both filters. Blizzard supplies Edit Mode aura
+samples. Hidden frames stay selectable in Edit Mode.
 Settings follow layout copy, rename and deletion. Existing positions are
 preserved, so use reset position to adopt new defaults on older layouts.
 Protected layout changes wait for combat to end.
