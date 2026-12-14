@@ -392,11 +392,14 @@ events:SetScript("OnEvent", function(_, event, name)
             ApplyCompartment()
         end
     elseif event == "PLAYER_LOGIN" then
-        loggedIn = true
-        InstallHooks()
-        if db then ApplyCompartment() end
-        DiscoverAndRecover()
-        C_Timer.After(1, DiscoverLate)
+        UI.Try("Minimap", "login", function()
+            loggedIn = true
+            InstallHooks()
+            if db then ApplyCompartment() end
+            DiscoverAndRecover()
+            C_Timer.After(1, DiscoverLate)
+            UI.initialized.Minimap = true
+        end)
     elseif event == "SETTINGS_LOADED" then
         if db then ApplyCompartment() end
     elseif event == "PLAYER_REGEN_ENABLED" then

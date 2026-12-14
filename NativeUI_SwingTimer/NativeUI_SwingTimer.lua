@@ -361,7 +361,7 @@ UI.settings.SwingTimer = function(category)
     end
 end
 
-local function Install()
+local function InstallFrames()
     if entries or not db or not (SwingTimerMainHandFrame and SwingTimerOffHandFrame and SwingTimerRangedFrame) then return end
     if InCombatLockdown() then pending = true; return end
     group = CreateFrame("Frame", "NativeSwingTimerGroup", UIParent)
@@ -388,6 +388,11 @@ local function Install()
     LEM:AddFrameSettings(group, settings)
     loader:UnregisterEvent("ADDON_LOADED")
     Schedule()
+    UI.initialized.SwingTimer = true
+end
+
+local function Install()
+    UI.Try("SwingTimer", "installation", InstallFrames)
 end
 
 loader:SetScript("OnEvent", function(_, event, addon)

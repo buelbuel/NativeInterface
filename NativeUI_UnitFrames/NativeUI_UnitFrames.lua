@@ -78,6 +78,7 @@ local UNIT_CONFIG = {
 local SPAWN_ORDER = { "player", "target", "focus", "pet", "targettarget", "focustarget" }
 
 local spawnedFrames = {}
+local buildingUnit
 local currentLayout = "Modern"
 local pendingLayoutApply = false
 local editingPreview = false
@@ -146,8 +147,6 @@ end
 -- Secret-safe tags built on Forever's C-side formatters (AbbreviateNumbers,
 -- UnitHealthPercent with CurveConstants.ScaleTo100, and non-secret status checks).
 local function RegisterTags()
-    if not (oUF and oUF.Tags and oUF.Tags.Methods) then return end
-
     oUF.Tags.Methods["nativeui:hp"] = function(unit)
         if not UnitIsConnected(unit) then
             return "Offline"
@@ -321,17 +320,21 @@ local function ApplyVisibility(frame, unit, saved)
     end
     frame.nativeVisibility = mode
     if mode == "watch" then
-        RegisterUnitWatch(frame)
-        if not UnitExists(frame.__unit) then
-            frame:Hide()
-        elseif frame.UpdateAllElements then
-            frame:UpdateAllElements("ForceUpdate")
-        end
+        -- oUF already installed the secure watch at spawn. Re-enable it only
+        -- when returning from Edit Mode or an explicitly hidden layout.
+        if not UnitWatchRegistered(frame) then RegisterUnitWatch(frame) end
+        if UnitExists(frame.__unit) then frame:UpdateAllElements("ForceUpdate") end
     else
         UnregisterUnitWatch(frame)
         frame:SetShown(mode == "preview")
         if mode == "preview" then PreviewMissingUnit(frame, saved) end
     end
+end
+
+local function Position(frame, saved, default)
+    local point = saved.point or default.point
+    frame:ClearAllPoints()
+    frame:SetPoint(point, UIParent, point, saved.x or default.x, saved.y or default.y)
 end
 
 local function ApplyUnitLayout(unit)
@@ -358,6 +361,7 @@ local function ApplyUnitLayout(unit)
     local barW = math.max(24, w - left - right)
     frame:SetScale((saved.scale or 100) / 100)
     frame:SetSize(w, totalH)
+    Position(frame, saved, cfg.defaultPos)
 
     local health, power = frame.Health, frame.Power
     health:ClearAllPoints()
@@ -441,8 +445,6 @@ local function ApplyUnitLayout(unit)
         auras:SetShown(buffs or debuffs)
     end
     ApplyVisibility(frame, unit, saved)
-    frame:ClearAllPoints()
-    frame:SetPoint(saved.point or cfg.defaultPos.point, UIParent, saved.point or cfg.defaultPos.point, saved.x or cfg.defaultPos.x, saved.y or cfg.defaultPos.y)
 end
 
 local function ApplyAllLayouts()
@@ -517,6 +519,8 @@ local function BuildUnitFrame(self, unit)
     self:SetScript("OnEnter", UnitFrame_OnEnter)
     self:SetScript("OnLeave", UnitFrame_OnLeave)
     self:SetSize(cfg.width, cfg.height)
+    local pos = cfg.defaultPos
+    self:SetPoint(pos.point, UIParent, pos.point, pos.x, pos.y)
     self:SetClampedToScreen(true)
 
     -- Reuse the PRD textures on our own secure frames. The small independent
@@ -742,7 +746,6 @@ end
 
 local function RegisterEditMode(frame, unit)
     local cfg = UNIT_CONFIG[unit]
-    if not (LEM and LEM.AddFrame and cfg) then return end
 
     LEM:AddFrame(frame, function(_, layoutName, point, x, y)
         currentLayout = layoutName or currentLayout
@@ -845,32 +848,98 @@ local function RegisterEditMode(frame, unit)
     end
 end
 
+-- The embedded oUF calls self:DisableBlizzard before it runs our style.
+-- Queue that one operation on a private receiver, leaving oUF unchanged.
+-- UnregisterAllEvents on Blizzard frames cannot be undone by Show().
 local function Initialize()
-    if not oUF then return end
+    local pending = {}
+    local staging = setmetatable({
+        DisableBlizzard = function(_, unit) pending[#pending + 1] = unit end,
+    }, {__index = oUF})
+
+    assert(oUF and oUF.Tags, "oUF did not load")
+    assert(LEM and LEM.AddFrame, "LibEditMode did not load")
     RegisterTags()
     oUF:RegisterStyle("NativeUnitFrames", BuildUnitFrame)
     oUF:SetActiveStyle("NativeUnitFrames")
 
     for _, unit in ipairs(SPAWN_ORDER) do
-        local frame = oUF:Spawn(unit, "NativeUnitFrames_" .. unit)
+        local name = "NativeUnitFrames_" .. unit
+        assert(not _G[name], name.." already exists")
+        buildingUnit = unit
+        local frame = staging:Spawn(unit, name)
         spawnedFrames[unit] = frame
         RegisterEditMode(frame, unit)
     end
 
-    if LEM and LEM.RegisterCallback then
-        UI.Layouts(store, function(layoutName)
-            currentLayout = layoutName
-            ApplyAllLayouts()
-        end)
-        LEM:RegisterCallback("enter", function()
-            SetEditModePreview(true)
-        end)
-        LEM:RegisterCallback("exit", function()
-            SetEditModePreview(false)
+    -- The first AddFrame can fetch layouts. Apply explicitly here because
+    -- LibEditMode dispatches layout callbacks through securecallfunction.
+    currentLayout = LEM:GetActiveLayoutName() or currentLayout
+    for _, unit in ipairs(SPAWN_ORDER) do
+        buildingUnit = unit
+        local frame = spawnedFrames[unit]
+        ApplyUnitLayout(unit)
+        assert(frame:GetAttribute("unit") == unit and frame:IsElementEnabled("Health"),
+            unit.." missing unit binding or health")
+        assert(frame:GetNumPoints() > 0 and frame:GetWidth() > 0 and frame:GetHeight() > 0,
+            unit.." missing position or size")
+        if frame.nativeVisibility ~= "hidden" then
+            assert(UnitWatchRegistered(frame), unit.." missing unit watch")
+        end
+    end
+    buildingUnit = "player"
+    local player = spawnedFrames.player
+    player:UpdateAllElements("ForceUpdate")
+    assert(player:IsShown(), "player frame hidden after setup")
+
+    buildingUnit = nil
+    UI.Layouts(store, function(layoutName)
+        if currentLayout == layoutName then return end
+        currentLayout = layoutName
+        ApplyAllLayouts()
+    end)
+    LEM:RegisterCallback("enter", function() SetEditModePreview(true) end)
+    LEM:RegisterCallback("exit", function() SetEditModePreview(false) end)
+    return pending
+end
+
+local function Start()
+    local ok, pending = UI.Try("UnitFrames", "setup", Initialize)
+    if not ok then
+        -- Spawn may have failed inside the style before it returned.
+        for _, unit in ipairs(SPAWN_ORDER) do
+            local frame = spawnedFrames[unit]
+            if unit == buildingUnit then frame = frame or _G["NativeUnitFrames_"..unit] end
+            if frame then
+                UnregisterUnitWatch(frame)
+                frame:Hide()
+            end
+        end
+    else
+        -- If this last step fails, keep the working replacements visible.
+        ok = UI.Try("UnitFrames", "Blizzard frame suppression", function()
+            for _, unit in ipairs(pending) do oUF:DisableBlizzard(unit) end
         end)
     end
+    UI.initialized.UnitFrames = ok
+    if not ok then
+        print("NativeUI | /nativeui recover disables Unit Frames and reloads outside combat.")
+    end
+end
 
-    ApplyAllLayouts()
+UI.unitStatus = function()
+    print("oUF", oUF and oUF.Spawn and "available" or "missing")
+    if buildingUnit then print("Setup stopped at", buildingUnit) end
+    for _, unit in ipairs(SPAWN_ORDER) do
+        local frame = spawnedFrames[unit]
+        if frame then
+            print(unit, frame.__unit, frame:GetWidth(), "x", frame:GetHeight(),
+                "anchors", frame:GetNumPoints(), "watched", UnitWatchRegistered(frame),
+                "shown", frame:IsShown(), "visible", frame:IsVisible())
+        else
+            print(unit, "incomplete or not created")
+        end
+    end
 end
 
 local loader = CreateFrame("Frame")
@@ -879,7 +948,7 @@ loader:RegisterEvent("PLAYER_REGEN_ENABLED")
 loader:SetScript("OnEvent", function(self, event)
     if event == "PLAYER_LOGIN" then
         self:UnregisterEvent("PLAYER_LOGIN")
-        UI.AfterCombat(Initialize)
+        UI.AfterCombat(Start)
     elseif event == "PLAYER_REGEN_ENABLED" and pendingLayoutApply then
         ApplyAllLayouts()
         SetEditModePreview(editingPreview)

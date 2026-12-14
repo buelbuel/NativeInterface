@@ -1,5 +1,5 @@
 local _, ns = ...
-local UI = {EditMode=ns.LibEditMode, modules={}, settings={}}
+local UI = {EditMode=ns.LibEditMode, modules={}, settings={}, initialized={}, failures={}}
 NativeUI = UI
 UI.version = C_AddOns.GetAddOnMetadata("NativeUI", "Version")
 UI.catalog = {
@@ -8,6 +8,16 @@ UI.catalog = {
     {key="DamageMeter", title="Damage Meter", old="NativeCleanDamageMeter"},
     {key="SwingTimer", title="Swing Timer", old="NativeSwingTimer"},
 }
+
+-- Report at the original stack, and retain the error for /nativeui status.
+function UI.Try(key, stage, run)
+    return xpcall(run, function(err)
+        local message = key.." "..stage.." failed - "..tostring(err)
+        UI.failures[key] = message
+        print("NativeUI | "..message)
+        geterrorhandler()("NativeUI | "..message)
+    end)
+end
 
 local events = CreateFrame("Frame")
 local deferred = {}
@@ -106,4 +116,35 @@ function UI.Shadow(text)
     if not text then return end
     text:SetShadowColor(0,0,0,1)
     text:SetShadowOffset(1,-1)
+end
+
+SLASH_NATIVEUI1 = "/nativeui"
+SlashCmdList.NATIVEUI = function(command)
+    if command == "recover" then
+        if InCombatLockdown() then
+            print("NativeUI | Run /nativeui recover again after combat.")
+        elseif C_AddOns.DoesAddOnExist("NativeUI_UnitFrames") then
+            C_AddOns.DisableAddOn("NativeUI_UnitFrames", UnitGUID("player"))
+            C_AddOns.SaveAddOns()
+            ReloadUI()
+        end
+        return
+    end
+    print("NativeUI", UI.version, "Settings", UI.category and "registered" or "unavailable")
+    local lem = UI.EditMode
+    print("LibEditMode", lem and lem.GetActiveLayoutName and "available" or "missing",
+        "layout", lem and lem.GetActiveLayoutName and lem:GetActiveLayoutName() or "unknown")
+    for _, module in ipairs(UI.catalog) do
+        local key = module.key
+        local name = "NativeUI_"..key
+        local installed = C_AddOns.DoesAddOnExist(name)
+        local enabled = installed and C_AddOns.GetAddOnEnableState(name, UnitGUID("player")) > Enum.AddOnEnableState.None
+        local _, loaded = C_AddOns.IsAddOnLoaded(name)
+        print(module.title, "installed", installed, "enabled", enabled, "loaded", loaded,
+            "initialized", UI.initialized[key] or false)
+        if installed and C_AddOns.DoesAddOnHaveLoadError(name) then print(name, "load error") end
+        if C_AddOns.IsAddOnLoaded(module.old) then print("Legacy conflict", module.old) end
+        if UI.failures[key] then print(UI.failures[key]) end
+    end
+    if UI.unitStatus then UI.unitStatus() else print("oUF / Unit Frames unavailable") end
 end

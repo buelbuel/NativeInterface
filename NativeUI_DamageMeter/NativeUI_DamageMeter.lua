@@ -154,10 +154,11 @@ local function Install()
     if type(owner.ForEachSessionWindow) == "function" then
         owner:ForEachSessionWindow(Skin)
     end
+    UI.initialized.DamageMeter = ownerHooked
 end
 
 events:SetScript("OnEvent", function(_, event, name)
-    if event ~= "ADDON_LOADED" or name == "Blizzard_DamageMeter" then Install() end
+    if event ~= "ADDON_LOADED" or name == "Blizzard_DamageMeter" then UI.Try("DamageMeter", "installation", Install) end
 end)
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")

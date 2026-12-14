@@ -10,13 +10,12 @@ local function Reload(layout)
         else
             ReloadUI()
         end
-    end, "Reload after changing module checkboxes."))
+    end, "Reload after changing module checkboxes.", false))
 end
 
-local function Module(root, overview, module, guid)
+local function Module(root, overview, category, layout, module, guid)
     local key = module.key
     local name = "NativeUI_"..key
-    local category, layout = Settings.RegisterVerticalLayoutSubcategory(root, module.title)
     if not C_AddOns.DoesAddOnExist(name) then
         Header(overview, module.title.." (missing)")
         Header(layout, "Install the "..name.." folder and reload.")
@@ -30,7 +29,7 @@ local function Module(root, overview, module, guid)
         change(name, guid)
         C_AddOns.SaveAddOns()
     end
-    local state = UI.modules[key] and "active" or "inactive"
+    local state = UI.modules[key] and "loaded" or "not loaded"
     if module.conflict then state = "legacy copy active" end
     local setting = Settings.RegisterProxySetting(root, "NativeUI_Enable_"..key,
         Settings.VarType.Boolean, module.title.." ("..state..")", true, Enabled, Set)
@@ -59,7 +58,16 @@ loader:SetScript("OnEvent", function(self)
     Header(general, "Module choices apply to this character.")
     Header(general, "Use Edit Mode to move and resize frames.")
     Reload(general)
-    for _, module in ipairs(UI.catalog) do Module(root, layout, module, UnitGUID("player")) end
+    local guid = UnitGUID("player")
+    for _, module in ipairs(UI.catalog) do
+        local category, page = Settings.RegisterVerticalLayoutSubcategory(root, module.title)
+        if not UI.Try(module.key, "settings", function()
+            Module(root, layout, category, page, module, guid)
+        end) then
+            Header(page, "Settings failed to load. Run /nativeui status.")
+        end
+    end
     Reload(layout)
     Settings.RegisterAddOnCategory(root)
+    UI.category = root
 end)
