@@ -1,19 +1,16 @@
+local UI = NativeUI
+local store = UI.Register("DamageMeter")
+if not store then return end
 -- Skin the original Blizzard damage meter. No combat data collection.
-local WHITE = "Interface\\Buttons\\WHITE8X8"
 local events = CreateFrame("Frame")
 local skinned = setmetatable({}, { __mode = "k" })
 local skinnedEntry = setmetatable({}, { __mode = "k" })
-local hookedEntry = setmetatable({}, { __mode = "k" })
 local ownerHooked = false
 
-local function PixelSnap(tex)
-    if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
-    if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
-    return tex
-end
+local PixelSnap = UI.Smooth
 
 local function StrokeH(parent, relative, point, y, r, g, b, a)
-    local t = PixelSnap(parent:CreateTexture(nil, "ARTWORK", nil, 1))
+    local t = UI.Edge(parent, "ARTWORK", 1)
     t:SetColorTexture(r, g, b, a or 0.9)
     t:SetPoint(point .. "LEFT", relative, point .. "LEFT", 0, y)
     t:SetPoint(point .. "RIGHT", relative, point .. "RIGHT", 0, y)
@@ -22,7 +19,7 @@ local function StrokeH(parent, relative, point, y, r, g, b, a)
 end
 
 local function StrokeV(parent, relative, point, x, r, g, b, a)
-    local t = PixelSnap(parent:CreateTexture(nil, "ARTWORK", nil, 1))
+    local t = UI.Edge(parent, "ARTWORK", 1)
     t:SetColorTexture(r, g, b, a or 0.9)
     t:SetPoint("TOP" .. point, relative, "TOP" .. point, x, 0)
     t:SetPoint("BOTTOM" .. point, relative, "BOTTOM" .. point, x, 0)
@@ -30,51 +27,48 @@ local function StrokeV(parent, relative, point, x, r, g, b, a)
     return t
 end
 
-local function TameResizeButton(button)
+local function TameResizeButton(button, source)
     if not button then return end
-    if button.SetSize then button:SetSize(14, 14) end
-    if button.ClearAllPoints and button.SetPoint then
-        button:ClearAllPoints()
-        button:SetPoint("BOTTOMRIGHT", -2, 2)
-    end
+    local left = source and not source:IsRightSide()
+    local corner = left and "BOTTOMLEFT" or "BOTTOMRIGHT"
+    local x = source and (left and 3 or -3) or -11
+    -- Keep native hit area, drag scripts, and anchor. Only shrink the art.
     for _, getter in ipairs({ "GetNormalTexture", "GetHighlightTexture", "GetPushedTexture" }) do
         local tex = button[getter] and button[getter](button)
-        if tex and tex.SetVertexColor then
-            tex:SetVertexColor(0.72, 0.56, 0.34)
+        if tex then
+            tex:ClearAllPoints()
+            tex:SetPoint(corner, button, corner, x, source and 3 or 10)
+            tex:SetSize(14, 14)
+            tex:SetVertexColor(0.82, 0.68, 0.46)
         end
     end
 end
 
-local function StyleEntryTrack(entry)
-    local bar = entry and entry.StatusBar
-    if not bar then return end
-    local bg = bar.Background
-    if bg then
-        bg:ClearAllPoints()
-        bg:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
-        bg:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0)
-        bg:SetColorTexture(0.08, 0.068, 0.052, 0.70)
-    end
-    local edge = bar.BackgroundEdge
-    if edge and edge.Hide then
-        edge:Hide()
-    end
+local Shadow = UI.Shadow
+
+local function AlignEntry(entry)
+    -- All four native styles use this same RIGHT anchor with a 25-unit
+    -- gutter. Leave the other anchors (especially Thin's text row) intact.
+    local bar = entry.StatusBar
+    bar.Name:SetPoint("RIGHT", bar.Value, "LEFT", -8, 0)
 end
 
 local function SkinEntry(entry)
-    if not entry or not entry.StatusBar then return end
-    if not skinnedEntry[entry] then
-        skinnedEntry[entry] = true
-        local bar = entry.StatusBar
-        if bar.SetStatusBarTexture then
-            bar:SetStatusBarTexture(WHITE)
-        end
-    end
-    StyleEntryTrack(entry)
-    if not hookedEntry[entry] and type(entry.UpdateStyle) == "function" then
-        hookedEntry[entry] = true
-        hooksecurefunc(entry, "UpdateStyle", StyleEntryTrack)
-    end
+    local bar = entry and entry.StatusBar
+    if not bar or skinnedEntry[entry] then return end
+    skinnedEntry[entry] = true
+    Shadow(bar.Name)
+    Shadow(bar.Value)
+    PixelSnap(bar:GetStatusBarTexture())
+    PixelSnap(bar.Background)
+    -- Darken the value end without replacing class tint or the native
+    -- Bordered/Thin artwork. Keep the gradient below the OVERLAY text.
+    local shade = PixelSnap(bar:CreateTexture(nil, "ARTWORK", nil, 2))
+    shade:SetTexture(UI.white)
+    shade:SetGradient("HORIZONTAL", CreateColor(0,0,0,0), CreateColor(0,0,0,0.36))
+    shade:SetAllPoints(bar)
+    AlignEntry(entry)
+    hooksecurefunc(entry, "UpdateStyle", AlignEntry)
 end
 
 local function SkinSourceWindow(sourceWindow)
@@ -88,19 +82,18 @@ local function SkinSourceWindow(sourceWindow)
     StrokeH(sourceWindow, bg, "BOTTOM", 0, 0.34, 0.24, 0.12)
     StrokeV(sourceWindow, bg, "LEFT", 0, 0.34, 0.24, 0.12)
     StrokeV(sourceWindow, bg, "RIGHT", 0, 0.34, 0.24, 0.12)
-    TameResizeButton(sourceWindow.ResizeButton)
+    TameResizeButton(sourceWindow.ResizeButton, sourceWindow)
+    hooksecurefunc(sourceWindow, "AnchorToSessionWindow", function(self)
+        TameResizeButton(self.ResizeButton, self)
+    end)
 
+    -- The source window initializes spell rows directly in the scroll view.
+    -- Scrolling can acquire new rows without ever calling Refresh.
     local scrollBox = sourceWindow.ScrollBox
-    if scrollBox and type(scrollBox.ForEachFrame) == "function" then
-        scrollBox:ForEachFrame(SkinEntry)
-        if type(sourceWindow.Refresh) == "function" then
-            hooksecurefunc(sourceWindow, "Refresh", function(self)
-                if self.ScrollBox and type(self.ScrollBox.ForEachFrame) == "function" then
-                    self.ScrollBox:ForEachFrame(SkinEntry)
-                end
-            end)
-        end
-    end
+    scrollBox:ForEachFrame(SkinEntry)
+    ScrollUtil.AddAcquiredFrameCallback(scrollBox, function(_, entry)
+        SkinEntry(entry)
+    end)
 end
 
 local function Skin(window)
@@ -113,22 +106,28 @@ local function Skin(window)
     -- FrameXML anchors the scroll box to Header's bottom edge. Keep native
     -- controls intact while reclaiming header height and removing panel chrome.
     local header = window.Header
-    header:SetHeight(26)
-    header:SetColorTexture(0.09, 0.073, 0.05, 1)
+    header:SetHeight(28)
+    Shadow(window.SessionTimer)
+    Shadow(window.SessionDropdown.SessionName)
+    Shadow(window.DamageMeterTypeDropdown.TypeName)
+    StrokeH(window, header, "BOTTOM", 0, 0.72, 0.52, 0.26, 0.75)
     body:SetColorTexture(0.055, 0.048, 0.038, 1)
     body:ClearAllPoints()
     body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, 0)
     body:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", 0, 0)
 
-    StrokeH(window, header, "TOP", 0, 0.53, 0.38, 0.20)
-    StrokeH(window, header, "BOTTOM", 0, 0.34, 0.24, 0.12)
-    StrokeV(window, header, "LEFT", 0, 0.34, 0.24, 0.12)
-    StrokeV(window, header, "RIGHT", 0, 0.34, 0.24, 0.12)
-
     -- Put body frame edges on MinimizeContainer so minimizing collapses cleanly.
-    StrokeH(container, body, "BOTTOM", 0, 0.34, 0.24, 0.12)
-    StrokeV(container, body, "LEFT", 0, 0.34, 0.24, 0.12)
-    StrokeV(container, body, "RIGHT", 0, 0.34, 0.24, 0.12)
+    local edges = {
+        StrokeH(container, body, "BOTTOM", 0, 0.34, 0.24, 0.12),
+        StrokeV(container, body, "LEFT", 0, 0.34, 0.24, 0.12),
+        StrokeV(container, body, "RIGHT", 0, 0.34, 0.24, 0.12),
+    }
+    local function SyncEdges()
+        local alpha = body:GetAlpha()
+        for _, edge in ipairs(edges) do edge:SetAlpha(alpha) end
+    end
+    SyncEdges()
+    hooksecurefunc(window, "UpdateBackground", SyncEdges)
 
     TameResizeButton(container.ResizeButton)
     SkinEntry(container.LocalPlayerEntry)
@@ -155,10 +154,11 @@ local function Install()
     if type(owner.ForEachSessionWindow) == "function" then
         owner:ForEachSessionWindow(Skin)
     end
+    UI.initialized.DamageMeter = ownerHooked
 end
 
 events:SetScript("OnEvent", function(_, event, name)
-    if event ~= "ADDON_LOADED" or name == "Blizzard_DamageMeter" then Install() end
+    if event ~= "ADDON_LOADED" or name == "Blizzard_DamageMeter" then UI.Try("DamageMeter", "installation", Install) end
 end)
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")

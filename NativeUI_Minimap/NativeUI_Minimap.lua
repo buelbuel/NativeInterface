@@ -1,6 +1,9 @@
+local UI = NativeUI
+local store = UI.Register("Minimap")
+if not store then return end
 local ADDON = ...
 local MASK = "Interface\\ChatFrame\\ChatFrameBackground"
-local border, db, queued, pending, settingsRegistered
+local border, db, queued, pending
 local hooked = setmetatable({}, { __mode = "k" })
 local librarySeen
 local pingHooked
@@ -39,9 +42,8 @@ end
 
 local function Anchor(frame, x, y)
     if frame.IsProtected and frame:IsProtected() then return end
-    local fs = frame:GetEffectiveScale()
-    if not fs or fs <= 0 then return end
-    local ratio = Minimap:GetEffectiveScale() / fs
+    local ratio = UI.ScaleRatio(Minimap, frame)
+    if not ratio then return end
     local point, relative, relativePoint, oldX, oldY = frame:GetPoint(1)
     if frame:GetNumPoints() == 1 and point == "CENTER" and relative == Minimap
         and relativePoint == "CENTER" and abs((oldX or 0) - x * ratio) < 0.01
@@ -64,9 +66,7 @@ end
 local function CreateBorderPiece(atlas, useAtlasSize)
     local tex = MinimapBackdrop:CreateTexture(nil, "OVERLAY", nil, 2)
     tex:SetAtlas(atlas, useAtlasSize)
-    if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
-    if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
-    return tex
+    return UI.Smooth(tex)
 end
 
 local function EnsureBorder()
@@ -320,27 +320,14 @@ local function ApplyCompartment()
     end
 end
 
-local function RegisterSettings()
-    if settingsRegistered or not Settings or not Settings.RegisterCanvasLayoutCategory then return end
-    local panel = CreateFrame("Frame")
-    panel.name = "Native Square Minimap"
-    local heading = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    heading:SetPoint("TOPLEFT", 16, -16)
-    heading:SetText(panel.name)
-    local checkbox = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    checkbox:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -16)
-    local label = checkbox:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    label:SetPoint("LEFT", checkbox, "RIGHT", 4, 0)
-    label:SetText("Hide addon compartment button")
-    checkbox:SetScript("OnClick", function(self)
-        db.hideCompartment = self:GetChecked() and true or false
-        ApplyCompartment()
-    end)
-    panel:SetScript("OnShow", function() checkbox:SetChecked(db.hideCompartment) end)
-    checkbox:SetChecked(db.hideCompartment)
-    local category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
-    Settings.RegisterAddOnCategory(category)
-    settingsRegistered = true
+UI.settings.Minimap = function(category)
+    local setting = Settings.RegisterProxySetting(category, "NativeUI_HideCompartment", "boolean",
+        "Hide addon compartment button", false, function() return db.hideCompartment end,
+        function(value)
+            db.hideCompartment = value
+            ApplyCompartment()
+        end)
+    Settings.CreateCheckbox(category, setting)
 end
 
 -- Blizzard's stock handler pings only inside the inscribed circle.
@@ -395,10 +382,8 @@ end
 events:SetScript("OnEvent", function(_, event, name)
     if event == "ADDON_LOADED" then
         if name == ADDON then
-            NativeSquareMinimapDB = type(NativeSquareMinimapDB) == "table" and NativeSquareMinimapDB or {}
-            db = NativeSquareMinimapDB
+            db = store
             if db.hideCompartment == nil then db.hideCompartment = false end
-            RegisterSettings()
             ApplyCompartment()
         elseif loggedIn then
             -- Load-on-demand addons can introduce legacy buttons or native frames.
@@ -407,13 +392,16 @@ events:SetScript("OnEvent", function(_, event, name)
             ApplyCompartment()
         end
     elseif event == "PLAYER_LOGIN" then
-        loggedIn = true
-        InstallHooks()
-        if db then RegisterSettings(); ApplyCompartment() end
-        DiscoverAndRecover()
-        C_Timer.After(1, DiscoverLate)
+        UI.Try("Minimap", "login", function()
+            loggedIn = true
+            InstallHooks()
+            if db then ApplyCompartment() end
+            DiscoverAndRecover()
+            C_Timer.After(1, DiscoverLate)
+            UI.initialized.Minimap = true
+        end)
     elseif event == "SETTINGS_LOADED" then
-        if db then RegisterSettings(); ApplyCompartment() end
+        if db then ApplyCompartment() end
     elseif event == "PLAYER_REGEN_ENABLED" then
         if not pending then return end
         pending = false
