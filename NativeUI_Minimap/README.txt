@@ -1,4 +1,4 @@
-NativeUI Minimap 2.0.2 | WoW Forever 16001
+NativeUI Minimap 2.1.0 | WoW Forever 16001
 Requires NativeUI. See NativeUI/INSTALL.txt for upgrades.
 
 Disable other minimap-shaping addons, including OpenMap Minimap.

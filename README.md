@@ -1,4 +1,4 @@
-# NativeUI 2.0.2 for WoW Forever
+# NativeUI 2.1.0 for WoW Forever
 
 **Upgrading from the four separate add-ons?** Exit WoW and follow
 [the migration steps](NativeUI/INSTALL.txt) **before your first login**.
@@ -16,16 +16,33 @@ Checkboxes control the next load for this character. Reload to apply.
 | Module | Controls |
 | --- | --- |
 | [Minimap](NativeUI_Minimap/README.txt) | Hide the compartment in NativeUI > Minimap. Move and scale in Edit Mode. |
-| [Unit Frames](NativeUI_UnitFrames/README.txt) | Select individual frames in Edit Mode. |
+| [Unit Frames](NativeUI_UnitFrames/README.txt) | Drag Blizzard’s Edit Mode handles. Customize appearance in the attached NativeUI sections. |
 | [Damage Meter](NativeUI_DamageMeter/README.txt) | Use Blizzard's native meter and Edit Mode settings. |
 | [Swing Timer](NativeUI_SwingTimer/README.txt) | Choose a presentation in NativeUI > Swing Timer. Move and size groups in Edit Mode. |
+
+## Unit frame placement in 2.1.0
+
+Blizzard Edit Mode owns positions. Move Player, Target, Focus and Pet with
+their native handles. Use the Edit Mode checkboxes to reveal missing units.
+Target of Target and Focus Target follow Blizzard’s dependent frames. Their
+appearance controls are grouped under Target and Focus. NativeUI centers its
+independently sized frames on the native selection bounds or dependent frame.
+
+Back up WTF before upgrading if you want to keep a copy of the old coordinates.
+After successful Unit Frames startup, NativeUI removes only its old unit
+frame `point`, `x` and `y` fields across layouts. It never writes these values
+to Blizzard. Width, scale and other appearance choices stay per layout.
+
+Minimap, Damage Meter and separate swing timers already use native placement.
+Forever exposes three individual timer systems. Only the combined stack and
+rail share a NativeUI group position.
 
 ## Diagnostics and recovery
 
 Run `/nativeui status` after login and again with a target selected. It prints
 the version, Settings registration, library availability, active layout,
 module states, legacy conflicts and startup errors. Each replacement frame
-reports its current unit, dimensions, anchor count, watch and visibility.
+reports its current unit, native frame, dimensions, anchor count, watch and visibility.
 Enabled applies to the next load. Initialized indicates startup completed.
 Modules waiting for Blizzard UI or the end of combat can still be pending.
 
@@ -79,13 +96,18 @@ art for slim lanes. Keep the existing square map border.
   Recheck these integration points when upgrading Forever.
 * Blizzard_PersonalResourceDisplay XML and Lua, UnitDocumentation, UnitFrame,
   UnitHealPredictionCalculator and CustomAuraContainer. oUF owns secure
-  clicks, unit watching, vehicle switching, prediction and Blizzard frame
-  suppression. SecureStateDriver.lua owns watched visibility. The layout
-  uses oUF's active unit token. The shipped oUF calls self:DisableBlizzard
-  before styling. Unit Frames queues those calls until all six frames have
-  anchors, dimensions, health and secure bindings, with the player shown.
-  Check this order when updating oUF. A failure during suppression requires
-  a reload to restore Blizzard's event handlers.
+  clicks, unit watching, vehicle switching and prediction. Its Spawn calls
+  DisableBlizzard before styling. Unit Frames stages that request and hides
+  native artwork only after six successful setups. Keep the system buttons,
+  selection handles, events and player-managed children active.
+* Blizzard_EditMode/Shared/EditModeManager.lua and EditModeSystemTemplates.lua
+  define GetRegisteredSystemFrame, selection bounds, snapping and reset.
+  LibEditMode v20 AddSystemSettings extends each native dialog.
+  Blizzard_UnitFrame/Mainline/TargetFrame.xml and TargetFrame.lua supply
+  both dependent anchors and small focus adjustments. PetFrame.lua and
+  Blizzard_ManagedFrameSystem/Shared/ManagedFrameSystem.lua manage the pet
+  slot. Check SimpleFrameScriptObjectAPIDocumentation and
+  SimpleScriptRegionResizingAPIDocumentation before changing anchors.
 * Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua applies
   `UntrustedLayoutScriptExecution` when adding an aura group. As documented
   in Blizzard_APIDocumentationGenerated/ForbiddenAspectConstantsDocumentation.lua,
@@ -125,7 +147,13 @@ artifact. Unpack GitHub's artifact wrapper to get the installable ZIP.
       Confirm the player is visible immediately. Select and clear a target.
       Check focus, pet, target of target and focus target. Verify all six
       status lines, positions, sizes, intentionally hidden units and watches.
-      Move frames, switch layouts and reload. Compare against pre-upgrade data.
+      Verify width, scale and appearance on upgraded layouts.
+- [ ] Start with the module disabled and record two native layouts. Enable
+      and compare frame centers. Drag and snap each native handle, save,
+      switch layouts, revert a move, reset and reload. Disable and reload
+      again to check the same positions. Check both focus sizes, managed
+      and detached pet placement, pet summoning and the attached player
+      cast bar. Check for duplicate artwork, blocked clicks or taint.
 - [ ] Enter Edit Mode with no target or focus. Toggle buffs, debuffs and
       cast bars independently. Check native samples, exit Edit Mode and
       select live units. Confirm real auras return without anchor errors.

@@ -2,7 +2,7 @@
 ## Title: Unit Frames
 ## Notes: Secure unit frames with per-layout controls.
 ## Author: buelbuel
-## Version: 2.0.2
+## Version: 2.1.0
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 ## Group: NativeUI
 ## Dependencies: NativeUI

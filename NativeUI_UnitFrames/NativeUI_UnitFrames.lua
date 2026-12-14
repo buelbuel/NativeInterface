@@ -20,13 +20,14 @@ local BORDER_COLORS = {
     threat    = { 0.85, 0.22, 0.18, 1 },
 }
 
+local indices = Enum.EditModeUnitFrameSystemIndices
 local UNIT_CONFIG = {
     player = {
         label = "Player Frame",
         width = 208,
         height = 40,
         powerHeight = 9,
-        defaultPos = { point = "CENTER", x = -250, y = -160 },
+        systemIndex = indices.Player,
         showPowerText = true,
         isPrimary = true,
     },
@@ -35,7 +36,7 @@ local UNIT_CONFIG = {
         width = 208,
         height = 40,
         powerHeight = 9,
-        defaultPos = { point = "CENTER", x = 250, y = -160 },
+        systemIndex = indices.Target,
         showPowerText = true,
         showAuras = true,
         showCastbar = true,
@@ -46,7 +47,7 @@ local UNIT_CONFIG = {
         width = 184,
         height = 36,
         powerHeight = 8,
-        defaultPos = { point = "CENTER", x = -250, y = 65 },
+        systemIndex = indices.Focus,
         showPowerText = true,
         showAuras = true,
         showCastbar = true,
@@ -57,27 +58,30 @@ local UNIT_CONFIG = {
         width = 130,
         height = 26,
         powerHeight = 4,
-        defaultPos = { point = "CENTER", x = -289, y = -238 },
+        systemIndex = indices.Pet,
     },
     targettarget = {
         label = "Target of Target",
         width = 130,
         height = 26,
         powerHeight = 4,
-        defaultPos = { point = "CENTER", x = 435, y = -160 },
+        systemIndex = indices.Target,
+        dependent = true,
     },
     focustarget = {
         label = "Focus Target",
         width = 130,
         height = 26,
         powerHeight = 4,
-        defaultPos = { point = "CENTER", x = -435, y = 65 },
+        systemIndex = indices.Focus,
+        dependent = true,
     },
 }
 
 local SPAWN_ORDER = { "player", "target", "focus", "pet", "targettarget", "focustarget" }
 
 local spawnedFrames = {}
+local nativeFrames = {}
 local buildingUnit
 local currentLayout = "Modern"
 local pendingLayoutApply = false
@@ -213,15 +217,12 @@ local function GetUnitSettings(layoutName, unit)
     if not saved then
         local cfg = UNIT_CONFIG[unit]
         saved = {
-            point = cfg.defaultPos.point,
-            x = cfg.defaultPos.x,
-            y = cfg.defaultPos.y,
             scale = 100,
             width = cfg.width,
         }
         layout[unit] = saved
     end
-    -- Add defaults lazily so old layouts retain their exact position/scale/width.
+    -- Add appearance defaults lazily for imported layouts.
     local cfg = UNIT_CONFIG[unit]
     if saved.auras then
         saved.buffs = saved.buffs or saved.auras
@@ -326,10 +327,27 @@ local function ApplyVisibility(frame, unit, saved)
     end
 end
 
-local function Position(frame, saved, default)
-    local point = saved.point or default.point
-    frame:ClearAllPoints()
-    frame:SetPoint(point, UIParent, point, saved.x or default.x, saved.y or default.y)
+-- Blizzard already resolves snapping, scale, managed pet placement and resets.
+-- Center on its artwork selection bounds, independent of our own width/height.
+-- The two dependent frames have real native geometry but no Edit Mode system.
+local function AnchorToNative(frame, unit, cfg)
+    local system = assert(EditModeManagerFrame:GetRegisteredSystemFrame(
+        Enum.EditModeSystem.UnitFrame, cfg.systemIndex), unit.." missing Blizzard system")
+    local native = system
+    local anchor = system.Selection
+    if cfg.dependent then
+        native = system.totFrame
+        anchor = native
+    end
+    assert(anchor, unit.." missing native anchor")
+    local forbidden = anchor:IsForbidden()
+    assert(not issecretvalue(forbidden) and not forbidden, unit.." forbidden native anchor")
+    local restricted = anchor:IsAnchoringRestricted()
+    local aspects = anchor:GetInheritableForbiddenAspects(Enum.ScriptObjectPropagationPath.Layout)
+    assert(not issecretvalue(restricted) and not restricted and not issecretvalue(aspects) and aspects == 0,
+        unit.." restricted native anchor")
+    frame:SetPoint("CENTER", anchor, "CENTER", 0, 0)
+    nativeFrames[unit] = native
 end
 
 local function ApplyUnitLayout(unit)
@@ -356,7 +374,6 @@ local function ApplyUnitLayout(unit)
     local barW = math.max(24, w - left - right)
     frame:SetScale((saved.scale or 100) / 100)
     frame:SetSize(w, totalH)
-    Position(frame, saved, cfg.defaultPos)
 
     local health, power = frame.Health, frame.Power
     health:ClearAllPoints()
@@ -514,8 +531,7 @@ local function BuildUnitFrame(self, unit)
     self:SetScript("OnEnter", UnitFrame_OnEnter)
     self:SetScript("OnLeave", UnitFrame_OnLeave)
     self:SetSize(cfg.width, cfg.height)
-    local pos = cfg.defaultPos
-    self:SetPoint(pos.point, UIParent, pos.point, pos.x, pos.y)
+    AnchorToNative(self, unit, cfg)
     self:SetClampedToScreen(true)
 
     -- Reuse the PRD textures on our own secure frames. The small independent
@@ -736,110 +752,130 @@ end
 local function RegisterEditMode(frame, unit)
     local cfg = UNIT_CONFIG[unit]
 
-    LEM:AddFrame(frame, function(_, layoutName, point, x, y)
-        currentLayout = layoutName or currentLayout
-        local saved = GetUnitSettings(currentLayout, unit)
-        saved.point, saved.x, saved.y = point, x, y
-    end, cfg.defaultPos, cfg.label)
-
-    if LEM.AddFrameSettings and LEM.SettingType then
-        local settings = {
-            {
-                name = "Scale",
-                kind = LEM.SettingType.Slider,
-                default = 100,
-                minValue = 75,
-                maxValue = 150,
-                valueStep = 5,
-                formatter = function(v) return v .. "%" end,
-                get = function(layoutName)
-                    return GetUnitSettings(layoutName or currentLayout, unit).scale or 100
-                end,
-                set = function(layoutName, value)
-                    currentLayout = layoutName or currentLayout
-                    GetUnitSettings(currentLayout, unit).scale = value
-                    ApplyUnitLayout(unit)
-                end,
-            },
-            {
-                name = "Width",
-                kind = LEM.SettingType.Slider,
-                default = cfg.width,
-                minValue = math.max(90, cfg.width - 60),
-                maxValue = cfg.width + 100,
-                valueStep = 4,
-                get = function(layoutName)
-                    return GetUnitSettings(layoutName or currentLayout, unit).width or cfg.width
-                end,
-                set = function(layoutName, value)
-                    currentLayout = layoutName or currentLayout
-                    GetUnitSettings(currentLayout, unit).width = value
-                    ApplyUnitLayout(unit)
-                end,
-            },
+    -- LibEditMode appends the dependent's controls to its owner's dialog.
+    local settings = {
+        {name = "NativeUI - "..cfg.label, kind = LEM.SettingType.Divider},
+        {
+            name = "Scale",
+            kind = LEM.SettingType.Slider,
+            default = 100,
+            minValue = 75,
+            maxValue = 150,
+            valueStep = 5,
+            formatter = function(v) return v .. "%" end,
+            get = function(layoutName)
+                return GetUnitSettings(layoutName or currentLayout, unit).scale or 100
+            end,
+            set = function(layoutName, value)
+                currentLayout = layoutName or currentLayout
+                GetUnitSettings(currentLayout, unit).scale = value
+                ApplyUnitLayout(unit)
+            end,
+        },
+        {
+            name = "Width",
+            kind = LEM.SettingType.Slider,
+            default = cfg.width,
+            minValue = math.max(90, cfg.width - 60),
+            maxValue = cfg.width + 100,
+            valueStep = 4,
+            get = function(layoutName)
+                return GetUnitSettings(layoutName or currentLayout, unit).width or cfg.width
+            end,
+            set = function(layoutName, value)
+                currentLayout = layoutName or currentLayout
+                GetUnitSettings(currentLayout, unit).width = value
+                ApplyUnitLayout(unit)
+            end,
+        },
+    }
+    local function add(name, key, kind, options, hidden)
+        local setting = {
+            name = name, kind = kind, hidden = hidden,
+            default = DefaultSettings(cfg)[key],
+            get = function(layoutName)
+                return GetUnitSettings(layoutName or currentLayout, unit)[key]
+            end,
+            set = function(layoutName, value)
+                currentLayout = layoutName or currentLayout
+                GetUnitSettings(currentLayout, unit)[key] = value
+                ApplyUnitLayout(unit)
+            end,
         }
-        local function add(name, key, kind, options, hidden)
-            local setting = {
-                name = name, kind = kind, hidden = hidden,
-                default = DefaultSettings(cfg)[key],
-                get = function(layoutName)
-                    return GetUnitSettings(layoutName or currentLayout, unit)[key]
-                end,
-                set = function(layoutName, value)
-                    currentLayout = layoutName or currentLayout
-                    GetUnitSettings(currentLayout, unit)[key] = value
-                    ApplyUnitLayout(unit)
-                end,
-            }
-            for k, v in pairs(options) do setting[k] = v end
-            settings[#settings+1] = setting
+        for k, v in pairs(options) do setting[k] = v end
+        settings[#settings+1] = setting
+    end
+    local function slider(name, key, min, max, step, hidden)
+        add(name, key, LEM.SettingType.Slider, {minValue=min, maxValue=max, valueStep=step}, hidden)
+    end
+    local function dropdown(name, key, values, hidden)
+        add(name, key, LEM.SettingType.Dropdown, {values=values}, hidden)
+    end
+    local function choices(...)
+        local list = {}
+        for i=1,select("#", ...),2 do
+            list[#list+1] = {text=select(i, ...), value=select(i+1, ...)}
         end
-        local function slider(name, key, min, max, step, hidden)
-            add(name, key, LEM.SettingType.Slider, {minValue=min, maxValue=max, valueStep=step}, hidden)
-        end
-        local function dropdown(name, key, values, hidden)
-            add(name, key, LEM.SettingType.Dropdown, {values=values}, hidden)
-        end
-        local function choices(...)
-            local list = {}
-            for i=1,select("#", ...),2 do
-                list[#list+1] = {text=select(i, ...), value=select(i+1, ...)}
-            end
-            return list
-        end
-        local shown = choices("Show", "show", "Hide", "hide")
-        local formats = choices("Hidden", "none", "Current value", "value", "Maximum value", "max", "Percentage", "percent",
-            "Current / maximum", "fraction", "Value and percentage", "both")
-        local function powerHidden(layout) return GetUnitSettings(layout, unit).power == "hide" end
-        slider("Health height", "healthHeight", 10, 40, 1)
-        dropdown("Power bar", "power", shown)
-        slider("Power height", "powerHeight", 7, 24, 1, powerHidden)
-        slider("Bar spacing", "spacing", 5, 14, 1, powerHidden)
-        dropdown("Portrait", "portrait", choices("None", "none", "Square", "square", "Round", "round"))
-        slider("Portrait size", "portraitSize", 16, 56, 2, function(layout)
-            return GetUnitSettings(layout, unit).portrait == "none"
-        end)
-        dropdown("Health color", "healthColor", choices("Native green", "native", "Class", "class", "Reaction", "reaction"))
-        dropdown("Name", "name", shown)
-        dropdown("Level", "level", shown)
-        dropdown("Health text", "healthText", formats)
-        dropdown("Power text", "powerText", formats, powerHidden)
-        dropdown("Numbers", "numbers", choices("Abbreviated", "short", "Full", "full"))
-        slider("Text size", "textSize", 9, 18, 1)
-        dropdown("Indicators", "indicators", shown)
-        if frame.Auras then
-            dropdown("Buffs", "buffs", shown)
-            dropdown("Debuffs", "debuffs", shown)
-        end
-        if frame.Castbar then dropdown("Cast bar", "castbar", shown) end
-        if unit ~= "player" then dropdown("Unit frame", "visibility", shown) end
-        LEM:AddFrameSettings(frame, settings)
+        return list
+    end
+    local shown = choices("Show", "show", "Hide", "hide")
+    local formats = choices("Hidden", "none", "Current value", "value", "Maximum value", "max", "Percentage", "percent",
+        "Current / maximum", "fraction", "Value and percentage", "both")
+    local function powerHidden(layout) return GetUnitSettings(layout, unit).power == "hide" end
+    slider("Health height", "healthHeight", 10, 40, 1)
+    dropdown("Power bar", "power", shown)
+    slider("Power height", "powerHeight", 7, 24, 1, powerHidden)
+    slider("Bar spacing", "spacing", 5, 14, 1, powerHidden)
+    dropdown("Portrait", "portrait", choices("None", "none", "Square", "square", "Round", "round"))
+    slider("Portrait size", "portraitSize", 16, 56, 2, function(layout)
+        return GetUnitSettings(layout, unit).portrait == "none"
+    end)
+    dropdown("Health color", "healthColor", choices("Native green", "native", "Class", "class", "Reaction", "reaction"))
+    dropdown("Name", "name", shown)
+    dropdown("Level", "level", shown)
+    dropdown("Health text", "healthText", formats)
+    dropdown("Power text", "powerText", formats, powerHidden)
+    dropdown("Numbers", "numbers", choices("Abbreviated", "short", "Full", "full"))
+    slider("Text size", "textSize", 9, 18, 1)
+    dropdown("Indicators", "indicators", shown)
+    if frame.Auras then
+        dropdown("Buffs", "buffs", shown)
+        dropdown("Debuffs", "debuffs", shown)
+    end
+    if frame.Castbar then dropdown("Cast bar", "castbar", shown) end
+    if unit ~= "player" then dropdown("Unit frame", "visibility", shown) end
+    LEM:AddSystemSettings(Enum.EditModeSystem.UnitFrame, settings, cfg.systemIndex)
+end
+
+-- oUF's DisableBlizzard unregisters the system's events and filters the whole
+-- frame, including its draggable Selection and the player's managed children.
+-- Leave those systems running. Only retire the replaced artwork and hit areas.
+local function SuppressNativePresentation(unit)
+    local native = nativeFrames[unit]
+    if UNIT_CONFIG[unit].dependent then
+        -- No system or selection here. Rolesets gate rendering, not geometry.
+        native:SetRolesets("alwaysBlocked")
+        return
+    end
+    native:EnableMouse(false)
+    if unit == "player" then
+        native.PlayerFrameContainer:SetRolesets("alwaysBlocked")
+        native.PlayerFrameContent:SetRolesets("alwaysBlocked")
+    elseif unit == "pet" then
+        -- Pet artwork lives directly on the managed button. Its selection
+        -- ignores parent alpha. Hiding the button would remove its layout slot.
+        native:SetAlpha(0)
+        native.AuraFrameContainer:SetRolesets("alwaysBlocked")
+        PetFrameHappiness:SetRolesets("alwaysBlocked")
+    else
+        native.TargetFrameContainer:SetRolesets("alwaysBlocked")
+        native.TargetFrameContent:SetRolesets("alwaysBlocked")
+        native.spellbar:SetRolesets("alwaysBlocked")
+        native.powerBarAlt:SetRolesets("alwaysBlocked")
     end
 end
 
--- The embedded oUF calls self:DisableBlizzard before it runs our style.
--- Queue that one operation on a private receiver, leaving oUF unchanged.
--- UnregisterAllEvents on Blizzard frames cannot be undone by Show().
+-- Queue Spawn's early suppression request until all six replacements are ready.
 local function Initialize()
     local pending = {}
     local staging = setmetatable({
@@ -847,7 +883,7 @@ local function Initialize()
     }, {__index = oUF})
 
     assert(oUF and oUF.Tags, "oUF did not load")
-    assert(LEM and LEM.AddFrame, "LibEditMode did not load")
+    assert(LEM and LEM.AddSystemSettings, "LibEditMode did not load")
     RegisterTags()
     oUF:RegisterStyle("NativeUnitFrames", BuildUnitFrame)
     oUF:SetActiveStyle("NativeUnitFrames")
@@ -856,12 +892,15 @@ local function Initialize()
         local name = "NativeUnitFrames_" .. unit
         assert(not _G[name], name.." already exists")
         buildingUnit = unit
-        local frame = staging:Spawn(unit, name)
-        spawnedFrames[unit] = frame
-        RegisterEditMode(frame, unit)
+        spawnedFrames[unit] = staging:Spawn(unit, name)
     end
 
-    -- The first AddFrame can fetch layouts. Apply explicitly here because
+    for _, unit in ipairs(SPAWN_ORDER) do
+        buildingUnit = unit
+        RegisterEditMode(spawnedFrames[unit], unit)
+    end
+
+    -- AddSystemSettings can fetch layouts. Apply explicitly here because
     -- LibEditMode dispatches layout callbacks through securecallfunction.
     currentLayout = LEM:GetActiveLayoutName() or currentLayout
     for _, unit in ipairs(SPAWN_ORDER) do
@@ -907,11 +946,20 @@ local function Start()
     else
         -- If this last step fails, keep the working replacements visible.
         ok = UI.Try("UnitFrames", "Blizzard frame suppression", function()
-            for _, unit in ipairs(pending) do oUF:DisableBlizzard(unit) end
+            for _, unit in ipairs(pending) do SuppressNativePresentation(unit) end
         end)
     end
     UI.initialized.UnitFrames = ok
-    if not ok then
+    if ok then
+        -- Retire legacy coordinates only after a successful handover. Never
+        -- import them into Blizzard's layouts or touch presentation values.
+        for _, layout in pairs(store.layouts) do
+            for _, unit in ipairs(SPAWN_ORDER) do
+                local saved = layout[unit]
+                if type(saved) == "table" then saved.point, saved.x, saved.y = nil, nil, nil end
+            end
+        end
+    else
         print("NativeUI | /nativeui recover disables Unit Frames and reloads outside combat.")
     end
 end
@@ -923,7 +971,8 @@ UI.unitStatus = function()
         local frame = spawnedFrames[unit]
         if frame then
             print(unit, frame.__unit, frame:GetWidth(), "x", frame:GetHeight(),
-                "anchors", frame:GetNumPoints(), "watched", UnitWatchRegistered(frame),
+                "native", nativeFrames[unit]:GetName(), "anchors", frame:GetNumPoints(),
+                "watched", UnitWatchRegistered(frame),
                 "shown", frame:IsShown(), "visible", frame:IsVisible())
         else
             print(unit, "incomplete or not created")
