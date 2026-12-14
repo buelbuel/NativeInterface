@@ -1,4 +1,4 @@
-# NativeUI 2.0.0 for WoW Forever
+# NativeUI 2.0.1 for WoW Forever
 
 **Upgrading from the four separate add-ons?** Exit WoW and follow
 [the migration steps](NativeUI/INSTALL.txt) **before your first login**.
@@ -10,7 +10,7 @@ the saved Lua or changing the originals.
 
 Extract the suite ZIP directly into `_forever_/Interface/AddOns`.
 Enable **NativeUI** and choose any combination of modules. Under
-**Settings > AddOns > NativeUI**, labels report what is active now.
+**Settings > AddOns > NativeUI**, labels report which modules loaded.
 Checkboxes control the next load for this character. Reload to apply.
 
 | Module | Controls |
@@ -19,6 +19,22 @@ Checkboxes control the next load for this character. Reload to apply.
 | [Unit Frames](NativeUI_UnitFrames/README.txt) | Select individual frames in Edit Mode. |
 | [Damage Meter](NativeUI_DamageMeter/README.txt) | Use Blizzard's native meter and Edit Mode settings. |
 | [Swing Timer](NativeUI_SwingTimer/README.txt) | Choose a presentation in NativeUI > Swing Timer. Move and size groups in Edit Mode. |
+
+## Diagnostics and recovery
+
+Run `/nativeui status` after login and again with a target selected. It prints
+the version, Settings registration, library availability, active layout,
+module states, legacy conflicts and startup errors. Each replacement frame
+reports its current unit, dimensions, anchor count, watch and visibility.
+Enabled applies to the next load. Initialized indicates startup completed.
+Modules waiting for Blizzard UI or the end of combat can still be pending.
+
+When reporting an error, enable `/console scriptErrors 1`, reload and capture
+the **first** Lua error with its stack and the status output before recovery.
+Outside combat, `/nativeui recover` disables Unit Frames for this character
+and immediately reloads. It keeps saved layouts. If commands are unavailable,
+disable Unit Frames from the AddOns list and reload. Remove any legacy
+NativeUnitFrames copy as well.
 
 ## Architecture
 
@@ -51,6 +67,10 @@ art for slim lanes. Keep the existing square map border.
 * Blizzard_AddOnList/AddonList.lua, AddOnsDocumentation and the
   Blizzard_Settings_Shared implementation guide cover grouping, per-character
   enable state, SaveAddOns and vertical Settings subcategories.
+  Blizzard_SettingControls.lua requires an explicit fifth argument for
+  CreateSettingsButtonInitializer. Omitting it stopped the entire category
+  before RegisterAddOnCategory. Blizzard_Settings.lua, Blizzard_Setting.lua
+  and Blizzard_SettingsInbound.lua define control and proxy contracts.
 * Blizzard_SwingTimer, SwingTimerDocumentation, EditModeSwingTimerSystemMixin,
   ManagedFrameSystem and LayoutFrame. The renderer follows native SetValue
   and formatted countdown writes, pip visibility, range and opacity. Only
@@ -60,7 +80,12 @@ art for slim lanes. Keep the existing square map border.
 * Blizzard_PersonalResourceDisplay XML and Lua, UnitDocumentation, UnitFrame,
   UnitHealPredictionCalculator and CustomAuraContainer. oUF owns secure
   clicks, unit watching, vehicle switching, prediction and Blizzard frame
-  suppression. The layout controls visibility and consumes oUF's active token.
+  suppression. SecureStateDriver.lua owns watched visibility. The layout
+  uses oUF's active unit token. The shipped oUF calls self:DisableBlizzard
+  before styling. Unit Frames queues those calls until all six frames have
+  anchors, dimensions, health and secure bindings, with the player shown.
+  Check this order when updating oUF. A failure during suppression requires
+  a reload to restore Blizzard's event handlers.
 * Blizzard_DamageMeter entry, session and source templates and mixins.
   Keep native data, row styles, sizing, opacity controls and mouse handlers.
   No combat log parser or independent session state.
@@ -72,12 +97,12 @@ Each copy includes its original license.
 
 ## Validation and packaging
 
-Run `bash tests/check.sh` from the root with Bash, Lua 5.1, Python 3,
-Git, curl, sha256sum and access to raw.githubusercontent.com. The checks
-exercise core-only and combined loading, individual modules, settings,
-migration and gameplay fixtures with mock client APIs. Swing integration
-also executes hash-pinned Forever Lua. These checks cannot validate
-rendering, actual saved-file loading, secure execution or taint.
+Run `bash tests/check.sh` with Bash, Lua 5.1, Python 3 and Git. It checks Lua
+syntax, fresh and imported saved data, overwrite protection and packaging.
+The former suite fixture accepted missing button arguments and passed an
+empty namespace to Unit Frames, which returned before spawning. The separate
+frame fixture replaced oUF and the secure unit watch. Only a running Forever
+client can establish that the UI works.
 
 `python3 scripts/package.py` builds one installable ZIP in dist from
 tracked files, verifying the folder set, metadata, TOC/XML load paths,
@@ -85,6 +110,21 @@ library uniqueness and licenses. GitHub Actions uploads it as the NativeUI
 artifact. Unpack GitHub's artifact wrapper to get the installable ZIP.
 
 ## In-game acceptance checklist
+
+- [ ] Use a clean test profile, then a backed-up upgrade with saved layouts.
+      With only the core enabled, open Settings > AddOns > NativeUI. Check
+      General and all four module pages. Enable each module individually,
+      click Reload UI, confirm the character's selection, then disable again.
+- [ ] Enable Unit Frames alone, then with Swing Timer, then all four modules.
+      Confirm the player is visible immediately. Select and clear a target.
+      Check focus, pet, target of target and focus target. Verify all six
+      status lines, positions, sizes, intentionally hidden units and watches.
+      Move frames, switch layouts and reload. Compare against pre-upgrade data.
+- [ ] In a disposable development copy, throw a Lua error inside the target
+      style. Check the original frames still work, partial replacements are
+      hidden and status identifies the failure. Inject an error in a module
+      settings provider and check all five pages remain accessible. Test
+      recovery outside combat, then restore unmodified files and re-enable.
 
 - [ ] Verify native grouping, core dependency enforcement and per-character
       toggles after reload. Check the migrated database with multiple layouts

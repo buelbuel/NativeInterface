@@ -2,12 +2,7 @@ local _, ns = ...
 local UI = {EditMode=ns.LibEditMode, modules={}, settings={}, initialized={}, failures={}}
 NativeUI = UI
 UI.version = C_AddOns.GetAddOnMetadata("NativeUI", "Version")
-UI.catalog = {
-    {key="Minimap", title="Minimap", old="NativeSquareMinimap"},
-    {key="UnitFrames", title="Unit Frames", old="NativeUnitFrames"},
-    {key="DamageMeter", title="Damage Meter", old="NativeCleanDamageMeter"},
-    {key="SwingTimer", title="Swing Timer", old="NativeSwingTimer"},
-}
+UI.catalog = ns.catalog
 
 -- Report at the original stack, and retain the error for /nativeui status.
 function UI.Try(key, stage, run)
@@ -27,27 +22,10 @@ function UI.AfterCombat(callback)
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
 end
 
-local function Upgrade()
-    NativeUIDB = type(NativeUIDB) == "table" and NativeUIDB or {}
-    local db = NativeUIDB
-    db.global = db.global or {}
-    db.modules = db.modules or {}
-    if db.legacy then
-        for _, module in ipairs(UI.catalog) do
-            local data = db.legacy[module.old.."DB"]
-            if type(data) == "table" and not db.modules[module.key] then
-                db.modules[module.key] = data
-            end
-        end
-        db.legacy = nil
-    end
-    db.schema = 1
-end
-
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, name)
     if event == "ADDON_LOADED" and name == "NativeUI" then
-        Upgrade()
+        NativeUIDB = ns.Upgrade(NativeUIDB)
         self:UnregisterEvent(event)
     elseif event == "PLAYER_REGEN_ENABLED" then
         self:UnregisterEvent(event)

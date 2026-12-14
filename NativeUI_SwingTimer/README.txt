@@ -1,4 +1,4 @@
-NativeUI SwingTimer 2.0.0 | WoW Forever 16001
+NativeUI SwingTimer 2.0.1 | WoW Forever 16001
 Requires NativeUI. See NativeUI/INSTALL.txt for upgrades.
 
 Enable Blizzard's swing timer. Under Settings > AddOns > NativeUI > Swing Timer

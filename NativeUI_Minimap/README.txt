@@ -1,4 +1,4 @@
-NativeUI Minimap 2.0.0 | WoW Forever 16001
+NativeUI Minimap 2.0.1 | WoW Forever 16001
 Requires NativeUI. See NativeUI/INSTALL.txt for upgrades.
 
 Disable other minimap-shaping addons, including OpenMap Minimap.
@@ -17,13 +17,6 @@ Settings > AddOns > NativeUI > Minimap
 * Retain square mask, SetQuestBlobRingAlpha(0), native header, DielFrame,
   corner ping, Edit Mode hooks, and LibDBIcon/legacy launcher perimeter snapping.
 
-OFFLINE VALIDATION
-From the NativeUI_Minimap directory, run `lua tests/run.lua` for the
-standalone mock suite (masking, native border atlases, launcher snapping,
-corner pings, combat deferral, and compartment settings).
-Live client testing is still needed for border alignment against DielFrame,
-Edit Mode scaling, OpenMap, and Follow The Arrow.
-
 1.4.0 — PERFORMANCE AND ERROR RECOVERY
 * Cache immutable launcher name/type checks, including negative matches.
 * Scan direct children only on discovery events, without temporary tables.
@@ -38,12 +31,6 @@ Edit Mode scaling, OpenMap, and Follow The Arrow.
 * Recover from layout errors without leaving the scheduler permanently busy.
 * No new options, dependencies, saved variables or periodic polling.
 
-OFFLINE VALIDATION
-Lua syntax and simulated regression tests passed (including 100 startup
-addon events, 100 unchanged launcher show events, 20 unchanged geometry
-updates, late addon discovery, combat deferral, and injected error recovery).
-The unchanged show and geometry tests performed zero child scans, mask
-writes or anchor writes. These are mock operation counts, not client timings.
 Legacy launchers created long after login without a creation notification
 may only be discovered at the next addon load or world entry.
 
@@ -74,10 +61,6 @@ No live CPU measurements were made for this release.
 * No new options, dependencies, slash commands, or saved-variable fields.
 
 LIMITATIONS / IN-GAME CHECKLIST
-Offline Lua syntax and simulated behavior checks passed. No live client test.
-The exact Forever FrameXML was not accessible for this revision; related
-public code confirms the round artwork and rotation-reset mechanism, but
-native click behavior and corner hit testing still require an in-game check.
 The north tag is not explicitly hidden if it exists separately; compass
 artwork baked into the original round atlas remains hidden. There is no new
 north indicator or replacement compass. No general conflict detector is

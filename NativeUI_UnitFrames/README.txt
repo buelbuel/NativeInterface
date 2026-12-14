@@ -1,4 +1,4 @@
-NativeUI UnitFrames 2.0.0 | WoW Forever 16001
+NativeUI UnitFrames 2.0.1 | WoW Forever 16001
 Requires NativeUI. See NativeUI/INSTALL.txt for upgrades.
 
 This module bundles oUF. The core supplies LibEditMode v20.
@@ -20,5 +20,6 @@ Settings follow layout copy, rename and deletion. Existing positions are
 preserved, so use reset position to adopt new defaults on older layouts.
 Protected layout changes wait for combat to end.
 
-From the repository root run lua NativeUI_UnitFrames/tests/run.lua. See the
-repository README for source references and checks that need the game.
+Run /nativeui status to inspect all six frames. Outside combat, use
+/nativeui recover to disable Unit Frames for this character and reload.
+Saved positions and appearance settings are retained.
