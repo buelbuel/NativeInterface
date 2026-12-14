@@ -4,13 +4,12 @@ if not store then return end
 -- Forever 16001. Only the native SwingTimerMixin runs a clock.
 local LEM = UI.EditMode
 local loader = CreateFrame("Frame")
-local group, entries, queued, pending
+local group, entries, queued, pending, failed, missingAnchorWarned
 local db = store
 db.layouts = db.layouts or {}
 local active = "Modern"
-local origin = {point="CENTER", x=0, y=-205}
 local defaults = {layout="separate", style="slim", direction="elapsed",
-    width=240, height=16, spacing=3, thickness=4}
+    spacing=3, thickness=4}
 local options = {
     layout={{"separate","Separate bars"},{"stack","Combined stack"},{"rail","Single track"}},
     style={{"resource","Native bevel"},{"slim","Compact texture"},{"marker","Thin fill"}},
@@ -26,14 +25,20 @@ end
 local function Profile(name)
     name = name or active
     if not db.layouts[name] then
-        local p = {point=origin.point, x=origin.x, y=origin.y}
+        local p = {}
         for key, value in pairs(defaults) do p[key] = value end
         -- Preserve the pre-0.5 global choices as seeds for existing layouts.
         if Valid("layout", db.layout) then p.layout = db.layout end
         if Valid("style", db.style) then p.style = db.style end
         db.layouts[name] = p
     end
-    return db.layouts[name]
+    local p = db.layouts[name]
+    for key, value in pairs(defaults) do
+        if p[key] == nil then p[key] = value end
+    end
+    -- The old coordinates remain in the database for downgrade only. No
+    -- renderer or settings control reads them; Blizzard owns geometry.
+    return p
 end
 
 local Snap = UI.Smooth
@@ -58,7 +63,7 @@ end
 -- Called after native SetFormattedText (after SetValue in Reset/OnUpdate).
 -- ClearSwingTimer ends with ApplyRangePresentation, including when hidden.
 local function Progress(e)
-    if not e.visible then return end
+    if failed or not e.visible then return end
     local source = e.frame.StatusBar
     local running = e.frame:HasSwingTimer()
     local sample = e.frame.isInEditMode and not running
@@ -87,7 +92,7 @@ local function TrackOpacity()
 end
 
 local function Range(e)
-    if not e.visible then return end
+    if failed or not e.visible then return end
     local f = e.frame
     local alpha = f.StatusBar:GetAlpha()
     e.view:SetAlpha(alpha * f:GetAlpha())
@@ -114,9 +119,6 @@ local function CreateLane(frame, short, r, g, b, sample, sampleTime)
         sample=sample, sampleTime=sampleTime}
     -- Do not hide the timer itself. OnHide destroys its active swing.
     view:Hide()
-    frame.Background:Hide()
-    frame.Border:Hide()
-    frame.StatusBar:Hide()
     hooksecurefunc(frame.StatusBar.TimeLabel, "SetFormattedText", function() Progress(e) end)
     hooksecurefunc(frame, "ApplyRangePresentation", function() Range(e) end)
     hooksecurefunc(frame, "SetAlpha", function() Range(e) end)
@@ -145,30 +147,37 @@ local function PositionText(e)
     end
 end
 
-local function DrawLane(e, p, index, count, height, stride)
+-- Native frames are ordinary SwingTimerFrameTemplate systems, not the
+-- restricted aura containers. Check the actual objects before any anchoring.
+local function CheckAnchor(frame)
+    local forbidden = frame:IsForbidden()
+    local restricted = frame:IsAnchoringRestricted()
+    local aspects = frame:GetInheritableForbiddenAspects(Enum.ScriptObjectPropagationPath.Layout)
+    assert(not issecretvalue(forbidden) and not forbidden
+        and not issecretvalue(restricted) and not restricted
+        and not issecretvalue(aspects) and aspects == 0,
+        frame:GetName().." is not a safe layout anchor")
+end
+
+local function HasGeometry(frame)
+    local left, bottom, width, height = frame:GetRect()
+    return not issecretvalue(left) and not issecretvalue(bottom)
+        and not issecretvalue(width) and not issecretvalue(height)
+        and left ~= nil and bottom ~= nil and width ~= nil and height ~= nil
+        and width > 0 and height > 0
+end
+
+local function PaintLane(e, p, separate, width, height)
     local view, bar = e.view, e.bar
-    local separate = p.layout == "separate"
-    local rail = p.layout == "rail"
-    -- Forever's SwingTimerFrameTemplate insets the fill by 5 horizontally
-    -- and 4 vertically. Shared tracks need that margin only at the outside.
-    local width = p.width - 10
-    local x, y = 5, 4 + (index-1)*stride
-    local h = height - 8
-    if rail then
-        width = (width - (count-1)*2) / count
-        x = x + (index-1)*(width+2)
-    elseif separate then
-        x, y = 0, y-4
-    end
-    view:ClearAllPoints()
-    view:SetPoint("TOPLEFT", group, "TOPLEFT", x, -y)
-    view:SetSize(separate and p.width or width, separate and height or h)
     e.track:SetShown(separate)
     e.border:SetShown(separate and p.style == "resource")
-
-    -- The old marker preference now draws a thin, continuous fill.
+    -- All fills and text live inside the lane. No pip/spark is created.
+    local insetX = separate and math.min(5, width / 4) or 0
+    local insetY = separate and math.min(4, height / 4) or 0
+    local h = math.max(1, height - 2*insetY)
     if p.style == "marker" then h = math.min(h, p.thickness) end
-    bar:SetSize(width, h)
+    bar:ClearAllPoints()
+    bar:SetSize(math.max(1, width - 2*insetX), h)
     bar:SetPoint("CENTER", view)
     if p.style == "slim" then
         bar:SetStatusBarTexture(e.frame.barTexture)
@@ -184,70 +193,96 @@ local function DrawLane(e, p, index, count, height, stride)
     Range(e)
 end
 
--- BaseLayoutMixin filters ignoreInLayout before measuring children. Keep
--- Blizzard's saved anchors, layoutIndex and managed registration intact.
-local function GroupSource(e, grouped)
-    local f = e.frame
-    if grouped and e.grouped and not f.ignoreInLayout then
-        -- The action-bar override manager can reset this flag.
-        f.ignoreInLayout = true
-        if f.layoutParent then f.layoutParent:MarkDirty() end
-    end
-    if grouped ~= e.grouped then
-        if grouped then
-            e.oldIgnore = f.ignoreInLayout
-            f.ignoreInLayout = true
-        elseif e.grouped then
-            f.ignoreInLayout = e.oldIgnore
-            if f.isInEditMode then f:HighlightSystem() end
+local function Separate(p)
+    -- The group is only an invisible parent here, not a positioning system.
+    group:SetScale(1)
+    group:ClearAllPoints()
+    group:SetAllPoints(UIParent)
+    group.track:Hide()
+    group.border:Hide()
+    for _, e in ipairs(entries) do
+        if e.visible then
+            local f, view = e.frame, e.view
+            view:SetScale(UI.ScaleRatio(f, group))
+            view:ClearAllPoints()
+            view:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT")
+            local width, height = f:GetSize()
+            view:SetSize(width, height)
+            PaintLane(e, p, true, width, height)
         end
-        e.grouped = grouped
-        if f.layoutParent then f.layoutParent:MarkDirty() end
     end
-    if grouped and f.isHighlighted then f:ClearHighlight() end
+end
+
+local function Combined(p, count)
+    -- Fixed native main-hand anchor, even when only ranged is active.
+    -- Grow upward from its bottom edge, away from the action bars.
+    local source = entries[1].frame
+    local width, height = source:GetSize()
+    local rail = p.layout == "rail"
+    local padX = math.min(5, width / 4)
+    local padY = math.min(4, height / 4)
+    local innerW = width - 2*padX
+    local laneH = height - 2*padY
+    local stride = laneH + p.spacing
+    local totalH = rail and height or height + (count-1)*stride
+    local gap = rail and math.min(2, innerW / (2*count)) or 0
+    local laneW = rail and (innerW - (count-1)*gap)/count or innerW
+
+    group:SetScale(UI.ScaleRatio(source, UIParent))
+    group:ClearAllPoints()
+    group:SetPoint("BOTTOMLEFT", source, "BOTTOMLEFT")
+    group:SetSize(width, totalH)
+    group.track:Show()
+    group.border:SetShown(p.style == "resource")
+    local index = 0
+    for _, e in ipairs(entries) do
+        if e.visible then
+            local view = e.view
+            view:SetScale(1)
+            view:ClearAllPoints()
+            local x = padX + (rail and index*(laneW+gap) or 0)
+            local y = padY + (rail and 0 or index*stride)
+            view:SetPoint("BOTTOMLEFT", group, "BOTTOMLEFT", x, y)
+            view:SetSize(laneW, laneH)
+            PaintLane(e, p, false, laneW, laneH)
+            index = index + 1
+        end
+    end
 end
 
 local function Refresh()
     queued = false
-    if not entries then return end
+    if failed or not entries then return end
     local p = Profile()
-    local count, hasText = 0, false
-    pending = InCombatLockdown()
+    local count = 0
     for _, e in ipairs(entries) do
         local f = e.frame
-        -- Separate exposes Blizzard's weapon settings handles in Edit Mode.
-        -- Neither those handles nor the managed layout position our artwork.
-        if not pending then GroupSource(e, not (f.isInEditMode and p.layout == "separate")) end
-        e.visible = f:IsShown() and (not f.isInEditMode or f:IsRangeCheckEnabled())
-        if e.visible then
-            count = count + 1
-            hasText = hasText or f.StatusBar.TypeLabel:IsShown() or f.StatusBar.TimeLabel:IsShown()
-        else
-            e.view:Hide()
-        end
+        e.visible = f:IsVisible() and (not f.isInEditMode or f:IsRangeCheckEnabled())
+            and HasGeometry(f)
+        if e.visible then count = count + 1 else e.view:Hide() end
     end
     if count == 0 then group:Hide(); return end
 
-    local separate = p.layout == "separate"
-    local height = math.max(p.height, hasText and 22 or 12)
-    local stride = p.layout == "rail" and 0 or (separate and height or height-8) + p.spacing
-    group:ClearAllPoints()
-    group:SetPoint(p.point, UIParent, p.point, p.x, p.y)
-    group:SetSize(p.width, height + (count-1)*stride)
-    group.track:SetShown(not separate)
-    group.border:SetShown(not separate and p.style == "resource")
-    local index = 0
-    for _, e in ipairs(entries) do
-        if e.visible then
-            index = index + 1
-            DrawLane(e, p, index, count, height, stride)
+    -- A hidden, never-positioned managed main-hand system can lack a rect.
+    -- Never invent coordinates or pick a moving group anchor. Show the real
+    -- native separate positions until the user positions main hand in Edit Mode.
+    if p.layout == "separate" then
+        Separate(p)
+    elseif HasGeometry(entries[1].frame) then
+        missingAnchorWarned = false
+        Combined(p, count)
+    else
+        if not missingAnchorWarned then
+            print("NativeUI | Swing Timer: position Main Hand in Blizzard Edit Mode to anchor combined layouts. Showing native separate positions for now.")
+            missingAnchorWarned = true
         end
+        Separate(p)
     end
     group:Show()
 end
 
 local function Schedule()
-    if queued then return end
+    if failed or queued then return end
     queued = true
     C_Timer.After(0, Refresh)
 end
@@ -258,7 +293,7 @@ local function Set(name, key, value)
     Schedule()
 end
 
-local settings = {}
+local settings = {{name="NativeUI - Swing Timer", kind=LEM.SettingType.Divider}}
 local function Controls()
     local function Add(key, title, low, high, step, desc)
         local setting = {key=key, name=title, default=defaults[key], desc=desc,
@@ -278,13 +313,11 @@ local function Controls()
         return setting
     end
     Add("layout","Layout",nil,nil,nil,
-        "Drag Swing timers in Edit Mode to position all three presentations. Choose Separate bars to edit Blizzard weapon settings.")
+        "Separate uses each Blizzard timer position. Combined layouts use Main Hand position, width, height and scale. Move the original Main Hand handle in Edit Mode.")
     Add("style","Appearance",nil,nil,nil,
         "Single track puts each weapon in its own section of the same bar.")
     Add("direction","Progress",nil,nil,nil,"Countdown text always shows Blizzard's remaining time.")
-    Add("width","Group width",200,480,4)
-    Add("height","Lane or track height",12,32,1,"Text needs at least 22 including the frame.")
-    Add("spacing","Lane spacing",0,12,1).hidden = function(name) return Profile(name).layout == "rail" end
+    Add("spacing","Lane spacing",0,12,1).hidden = function(name) return Profile(name).layout ~= "stack" end
     Add("thickness","Fill height",2,8,1).hidden = function(name) return Profile(name).style ~= "marker" end
 end
 Controls()
@@ -305,11 +338,13 @@ UI.settings.SwingTimer = function(category)
 end
 
 local function InstallFrames()
-    if entries or not db or not (SwingTimerMainHandFrame and SwingTimerOffHandFrame and SwingTimerRangedFrame) then return end
+    if failed or entries or not db or not (SwingTimerMainHandFrame and SwingTimerOffHandFrame and SwingTimerRangedFrame) then return end
     if InCombatLockdown() then pending = true; return end
+    for _, f in ipairs({SwingTimerMainHandFrame, SwingTimerOffHandFrame, SwingTimerRangedFrame}) do CheckAnchor(f) end
+    assert(LEM and LEM.AddSystemSettings, "LibEditMode system settings unavailable")
     group = CreateFrame("Frame", "NativeSwingTimerGroup", UIParent)
     group:SetRolesets("swingTimers")
-    group:SetClampedToScreen(true)
+    group:EnableMouse(false)
     group:Hide()
     group.track, group.border = Track(group)
     entries = {
@@ -318,29 +353,47 @@ local function InstallFrames()
         CreateLane(SwingTimerRangedFrame, "R", 0.56,0.90,0.42, 0.20,"2.4"),
     }
     for _, e in ipairs(entries) do
-        for _, script in ipairs({"OnShow","OnHide"}) do e.frame:HookScript(script,Schedule) end
-        for _, method in ipairs({"SetIsInEditMode","HighlightSystem","SetAlpha","UpdateSystemSettingVisibility",
-            "UpdateSystemSettingShowBarTitle","UpdateSystemSettingShowTime","UpdateFrameState"}) do
+        for _, script in ipairs({"OnShow","OnHide","OnSizeChanged"}) do e.frame:HookScript(script,Schedule) end
+        for _, method in ipairs({"SetIsInEditMode","SetAlpha","UpdateSystemSettingVisibility",
+            "UpdateSystemSettingShowBarTitle","UpdateSystemSettingShowTime","UpdateFrameState",
+            "UpdateSystemSettingScale","UpdateSystemSettingWidth","UpdateSystemSettingHeight"}) do
             hooksecurefunc(e.frame, method, Schedule)
         end
     end
-    LEM:AddFrame(group, function(_, name, point, x, y)
-        local p = Profile(name)
-        p.point, p.x, p.y = point, x, y
-    end, origin, "Swing timers")
-    LEM:AddFrameSettings(group, settings)
+    -- Extend the real native dialogs; no second drag handle or saved position.
+    LEM:AddSystemSettings(Enum.EditModeSystem.SwingTimer, settings)
+    active = LEM:GetActiveLayoutName() or active
+    Refresh()
+    -- Only retire Blizzard artwork after the renderer has been configured.
+    for _, e in ipairs(entries) do
+        e.frame.Background:Hide()
+        e.frame.Border:Hide()
+        e.frame.StatusBar:Hide()
+    end
     loader:UnregisterEvent("ADDON_LOADED")
-    Schedule()
     UI.initialized.SwingTimer = true
 end
 
 local function Install()
-    UI.Try("SwingTimer", "installation", InstallFrames)
+    if not UI.Try("SwingTimer", "installation", InstallFrames) then
+        failed = true
+        if group then group:Hide() end
+        if entries then
+            for _, e in ipairs(entries) do
+                e.visible = false
+                e.frame.Background:Show()
+                e.frame.Border:Show()
+                e.frame.StatusBar:Show()
+            end
+        end
+        UI.initialized.SwingTimer = false
+    end
 end
 
 loader:SetScript("OnEvent", function(_, event, addon)
     if event == "PLAYER_LOGIN" then
         UI.Layouts(db, function(name) active = name; Schedule() end)
+        active = LEM:GetActiveLayoutName() or active
         UI.AfterCombat(Install)
     elseif event == "ADDON_LOADED" and addon == "Blizzard_SwingTimer" then
         UI.AfterCombat(Install)
