@@ -12,7 +12,7 @@ local WHITE = UI.white
 local BAR_ATLAS = UI.fill
 
 local BORDER_COLORS = {
-    default   = { 0.48, 0.35, 0.19, 0 },
+    default   = { 1, 1, 1, 1 },
     elite     = { 0.85, 0.66, 0.30, 1 },
     worldboss = { 1.00, 0.78, 0.38, 1 },
     rare      = { 0.72, 0.74, 0.78, 1 },
@@ -38,7 +38,7 @@ local UNIT_CONFIG = {
         systemIndex = indices.Target,
         showPowerText = true,
         showAuras = true,
-        showCastbar = true,
+        castHeight = 14,
         isPrimary = true,
     },
     focus = {
@@ -49,7 +49,7 @@ local UNIT_CONFIG = {
         systemIndex = indices.Focus,
         showPowerText = true,
         showAuras = true,
-        showCastbar = true,
+        castHeight = 12,
         isPrimary = true,
     },
     pet = {
@@ -97,50 +97,66 @@ local function NativeTrack(bar)
     return UI.Track(track, bar)
 end
 
-local function CreateBorder(frame)
-    local b = {}
-    for _, side in ipairs({ "top", "bottom", "left", "right" }) do
-        b[side] = UI.Edge(frame, "OVERLAY", 3)
-        b[side]:SetColorTexture(unpack(BORDER_COLORS.default))
+-- The native frame texture is centered on a 232 x 100 button. Sample it
+-- in that coordinate space so transparent atlas padding stays out of layout.
+local function CreateFrameArt(frame, rightPortrait)
+    local atlas = rightPortrait and "UI-HUD-UnitFrame-Target-PortraitOn" or "UI-HUD-UnitFrame-Player-PortraitOn"
+    local info = C_Texture.GetAtlasInfo(atlas)
+    local trim = {}
+    local function Coord(offset, size)
+        return math.max(0, math.min(1, 0.5 + offset/size))
     end
-    b.top:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-    b.top:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-    b.top:SetHeight(1)
-
-    b.bottom:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-    b.bottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-    b.bottom:SetHeight(1)
-
-    b.left:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-    b.left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-    b.left:SetWidth(1)
-
-    b.right:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-    b.right:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-    b.right:SetWidth(1)
-
-    function b:SetColor(color)
-        if self.current == color then return end
-        self.current = color
-        local r, g, bl, a = color[1], color[2], color[3], color[4] or 1
-        self.top:SetColorTexture(r, g, bl, a)
-        self.bottom:SetColorTexture(r, g, bl, a)
-        self.left:SetColorTexture(r, g, bl, a)
-        self.right:SetColorTexture(r, g, bl, a)
+    local function Slice(layer, x1, x2, y1, y2)
+        local texture = PixelSnap(frame:CreateTexture(nil, layer, nil, 1))
+        texture:SetAtlas(atlas)
+        texture:SetTexCoord(Coord(x1-116, info.width), Coord(x2-116, info.width),
+            Coord(y1-50, info.height), Coord(y2-50, info.height))
+        trim[#trim+1] = texture
+        return texture
     end
-    return b
+
+    -- Mirror the outer end of each well so it also closes cleanly when
+    -- portraits are off. Keep the round bezel independent of bar width.
+    local function Row(top, bottom)
+        local edge = rightPortrait and 17 or 215
+        local mid = rightPortrait and 83 or 149
+        return {Slice("BACKGROUND", edge, mid, top, bottom),
+                Slice("BACKGROUND", mid, edge, top, bottom)}
+    end
+    frame.HeaderArt = Row(24, 46)
+    frame.HealthArt = Row(44, 62)
+    frame.PowerArt = Row(59, 75)
+    frame.RoundArt = rightPortrait and Slice("ARTWORK", 143, 211, 14, 82)
+        or Slice("ARTWORK", 20, 88, 15, 83)
+    frame.SquareArt = PixelSnap(frame:CreateTexture(nil, "ARTWORK", nil, 1))
+    frame.SquareArt:SetAtlas("UI-HUD-ActionBar-IconFrame")
+    trim[#trim+1] = frame.SquareArt
+    frame.NativeTrim = trim
+    frame.LevelBadge = PixelSnap(frame:CreateTexture(nil, "OVERLAY", nil, 1))
+    frame.LevelBadge:SetAtlas("UI-HUD-UnitFrame-SmallCircle")
+end
+
+local function PlaceRow(frame, row, x, y, width, height)
+    for i, half in ipairs(row) do
+        half:SetShown(height > 0)
+        if height > 0 then
+            half:SetSize(width/2, height)
+            half:SetPoint("TOPLEFT", frame, "TOPLEFT", x + (i-1)*width/2, -y)
+        end
+    end
 end
 
 -- PlayerFrame.xml puts the 60px portrait at (24,19) and StatusTexture
 -- at (17,14). Preserve the ring around (37,35) and stretch only the name
 -- highlight, which ends at the Camelot health bar (y=46).
-local function CreateThreatGlow(frame)
+local function CreateThreatGlow(frame, rightPortrait)
     local atlas = "UI-HUD-UnitFrame-Player-PortraitOn-Status"
     local info = C_Texture.GetAtlasInfo(atlas)
     local split = 74 / info.width
     local function Slice(left, right, top, bottom)
-        local texture = PixelSnap(frame:CreateTexture(nil, "BORDER"))
+        local texture = PixelSnap(frame:CreateTexture(nil, "ARTWORK", nil, 2))
         texture:SetAtlas(atlas)
+        if rightPortrait then left, right = right, left end
         texture:SetTexCoord(left, right, top, bottom)
         texture:SetVertexColor(1, 0, 0)
         texture:Hide()
@@ -168,18 +184,18 @@ local function ShowGlow(texture, shown)
 end
 
 local function UpdateFrameBorder(self)
-    if not self.NativeBorder or not self.__unit then return end
+    if not self.NativeTrim or not self.__unit then return end
     local unit = self.__unit
     local threat = UnitExists(unit) and UnitThreatSituation(unit)
     local active = not issecretvalue(threat) and (threat or 0) >= 2
     ShowGlow(self.ThreatRing, active and self.Portrait:IsShown())
     ShowGlow(self.ThreatHeader, active)
-    local classif = UnitClassification and UnitClassification(unit)
-    if (not issecretvalue or not issecretvalue(classif)) and classif and BORDER_COLORS[classif] then
-        self.NativeBorder:SetColor(BORDER_COLORS[classif])
-        return
+    local classif = UnitClassification(unit)
+    local color = not issecretvalue(classif) and BORDER_COLORS[classif] or BORDER_COLORS.default
+    if self.trimColor ~= color then
+        self.trimColor = color
+        for _, texture in ipairs(self.NativeTrim) do texture:SetVertexColor(unpack(color)) end
     end
-    self.NativeBorder:SetColor(BORDER_COLORS.default)
 end
 
 -- Secret-safe tags built on Forever's C-side formatters (AbbreviateNumbers,
@@ -385,6 +401,36 @@ local function AnchorToNative(frame, unit, cfg)
     nativeFrames[unit] = native
 end
 
+-- Only the restricted container depends on our geometry. Its size, children
+-- and sample icons belong to Blizzard and must never anchor the cast bar.
+local function AnchorAuras(frame)
+    local auras = frame.Auras
+    local native = nativeFrames[frame.nativeUnit]
+    local above = native.buffsOnTop
+    local point = above and "BOTTOMLEFT" or "TOPLEFT"
+    if frame.auraPoint ~= point then
+        auras:SetFlowLayoutAnchorPoint(point)
+        auras:SetFlowLayoutGrowthDirection(1, above and 1 or -1)
+        frame.auraPoint = point
+    end
+    auras:ClearAllPoints()
+    if above then
+        auras:SetPoint(point, frame, "TOPLEFT", 3, 3-frame.bodyInset)
+    else
+        local casting = frame.Castbar:IsShown() or (frame.preview:IsShown() and frame.preview.cast:IsShown())
+        local gap = casting and UNIT_CONFIG[frame.nativeUnit].castHeight+13 or 3
+        auras:SetPoint(point, frame, "BOTTOMLEFT", 3, frame.bodyInset-gap)
+    end
+end
+
+-- Match the space beside the native target-of-target, including small focus.
+local function SizeCastAndAuraRows(frame)
+    local unit = frame.nativeUnit
+    local width = math.min(frame.barWidth, nativeFrames[unit].TOT_AURA_ROW_WIDTH)
+    frame.Castbar:SetWidth(width-UNIT_CONFIG[unit].castHeight-6)
+    if frame.Auras then frame.Auras:SetFlowLayoutMaximumLineSize(width) end
+end
+
 local function ApplyUnitLayout(unit)
     local frame = spawnedFrames[unit]
     local cfg = UNIT_CONFIG[unit]
@@ -400,25 +446,40 @@ local function ApplyUnitLayout(unit)
     -- Keep outlined digits inside their own bar, including narrow secondaries.
     if saved.healthText ~= "none" then hpH = math.max(11, hpH) end
     if saved.powerText ~= "none" then ppH = math.max(11, ppH) end
-    local headerH = (saved.name == "show" or saved.level == "show") and (saved.textSize + 4) or 0
-    local bodyH = hpH + (showPower and saved.spacing + ppH or 0)
-    local totalH = headerH + bodyH + 10
-    local portraitSize = saved.portrait ~= "none" and math.min(saved.portraitSize, totalH, math.floor(w * 0.32)) or 0
-    local left = portraitSize > 0 and portraitSize + 7 or 3
-    local right = 7
-    local barW = math.max(24, w - left - right)
+    local round = saved.portrait == "round"
+    local hasPortrait = saved.portrait ~= "none"
+    local rightPortrait = frame.rightPortrait
+    local badge = hasPortrait and saved.level == "show"
+    local header = saved.name == "show" or (saved.level == "show" and not badge)
+    local headerH = header and saved.textSize+7 or 0
+    -- The old spacing included both PRD bevels. Adjacent native wells share a lip.
+    local gap = math.max(1, saved.spacing-5)
+    local bodyH = headerH + hpH + 3 + (showPower and gap+ppH or 0)
+    -- At the existing size setting of 36, match the 68:50 native ring/body
+    -- ratio. The square bezel meets the top and bottom of the body instead.
+    local preferred = bodyH * (round and 1.36 or 1) * saved.portraitSize/36
+    local minimum = badge and 30 or 16
+    local diameter = hasPortrait and math.floor(math.min(w*0.40, math.max(minimum, preferred)) + 0.5) or 0
+    local totalH = math.max(bodyH, diameter)
+    local top = (totalH-bodyH)/2
+    local inset = math.max(0, diameter-3)
+    local x = rightPortrait and 0 or inset
+    local bodyW = w-inset
+    local barW = bodyW-6
     frame:SetScale((saved.scale or 100) / 100)
     frame:SetSize(w, totalH)
 
     local health, power = frame.Health, frame.Power
+    local healthY = top+headerH+1
+    PlaceRow(frame, frame.HeaderArt, x, top, bodyW, headerH > 0 and headerH+1 or 0)
+    PlaceRow(frame, frame.HealthArt, x, healthY-2, bodyW, hpH+4)
+    PlaceRow(frame, frame.PowerArt, x, healthY+hpH+gap-2, bodyW, showPower and ppH+4 or 0)
     health:ClearAllPoints()
-    health:SetPoint("TOPLEFT", frame, "TOPLEFT", left, -headerH-3)
-    health:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -right, -headerH-3)
-    health:SetHeight(hpH)
+    health:SetPoint("TOPLEFT", frame, "TOPLEFT", x+3, -healthY)
+    health:SetSize(barW, hpH)
     power:ClearAllPoints()
-    power:SetPoint("TOPLEFT", health, "BOTTOMLEFT", 0, -saved.spacing)
-    power:SetPoint("TOPRIGHT", health, "BOTTOMRIGHT", 0, -saved.spacing)
-    power:SetHeight(ppH)
+    power:SetPoint("TOPLEFT", health, "BOTTOMLEFT", 0, -gap)
+    power:SetSize(barW, ppH)
     SetElement(frame, "Power", showPower)
     power:SetShown(showPower)
     if health.HealingAll then health.HealingAll:SetWidth(barW) end
@@ -430,18 +491,35 @@ local function ApplyUnitLayout(unit)
     if showPower and power.ForceUpdate and UnitExists(frame.__unit) then power:ForceUpdate() end
 
     local text = frame.NativeText
+    local reserve = not badge and saved.name == "show" and saved.level == "show" and 34 or 0
     text.name:ClearAllPoints()
-    text.name:SetPoint("TOPLEFT", frame, "TOPLEFT", left, 0)
-    text.name:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -right - (saved.level == "show" and 37 or 0), 0)
+    text.name:SetPoint("CENTER", frame, "TOPLEFT", x+(bodyW-reserve)/2, -top-headerH/2-0.5)
+    text.name:SetWidth(bodyW-10-reserve)
     text.level:ClearAllPoints()
-    text.level:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -right, 0)
-    text.level:SetWidth(35)
+    frame.LevelBadge:SetShown(badge)
+    if badge then
+        local size = math.max(20, math.min(32, diameter*0.46))
+        local side = rightPortrait and "BOTTOMRIGHT" or "BOTTOMLEFT"
+        frame.LevelBadge:SetSize(size, size)
+        frame.LevelBadge:SetPoint(side, frame, side, rightPortrait and 2 or -2, (totalH-diameter)/2-4)
+        text.level:SetPoint("CENTER", frame.LevelBadge, "CENTER", 0, -0.5)
+        text.level:SetWidth(size)
+        SizeText(text.level, math.min(saved.textSize+3, math.floor(size*0.46)))
+    elseif reserve == 0 then
+        text.level:SetPoint("CENTER", frame, "TOP", 0, -top-headerH/2)
+        text.level:SetWidth(bodyW-6)
+        SizeText(text.level, saved.textSize)
+    else
+        text.level:SetPoint("RIGHT", frame, "TOPRIGHT", -5, -top-headerH/2)
+        text.level:SetWidth(32)
+        SizeText(text.level, saved.textSize)
+    end
     SetTag(frame, text.name, saved.name == "show" and "[name]" or nil)
-    SetTag(frame, text.level, saved.level == "show" and "[difficulty][smartlevel]|r" or nil)
+    local levelTag = unit == "player" and "[level]" or "[difficulty][smartlevel]|r"
+    SetTag(frame, text.level, saved.level == "show" and levelTag or nil)
     TagText(frame, text.hpLeft, text.hpRight, saved.healthText, "hp", saved.numbers)
     TagText(frame, text.ppLeft, text.ppRight, showPower and saved.powerText or "none", "pp", saved.numbers)
     SizeText(text.name, saved.textSize)
-    SizeText(text.level, saved.textSize)
     local hpSize = math.min(saved.textSize, hpH - 2)
     local ppSize = math.min(saved.textSize, ppH - 2)
     SizeText(text.hpLeft, hpSize)
@@ -456,47 +534,57 @@ local function ApplyUnitLayout(unit)
     if frame.UpdateTags and UnitExists(frame.__unit) then frame:UpdateTags() end
 
     local portrait = frame.Portrait
-    portrait:SetSize(math.max(1, portraitSize), math.max(1, portraitSize))
-    if saved.portrait == "round" and not frame.nativeRoundMask then
-        portrait:AddMaskTexture(frame.NativePortraitMask)
-        frame.nativeRoundMask = true
-    elseif saved.portrait ~= "round" and frame.nativeRoundMask then
-        portrait:RemoveMaskTexture(frame.NativePortraitMask)
-        frame.nativeRoundMask = false
-    end
-    SetElement(frame, "Portrait", portraitSize > 0)
-    portrait:SetShown(portraitSize > 0)
-    frame.NativePortraitTrack:SetShown(portraitSize > 0 and saved.portrait == "square")
+    local center = rightPortrait and w-diameter/2 or diameter/2
+    local size = math.max(1, diameter)
+    portrait:SetPoint("CENTER", frame, "LEFT", center, 0)
+    local face = round and size*(rightPortrait and 58 or 60)/68 or size
+    portrait:SetSize(face, face)
+    frame.NativePortraitMask:SetAtlas(round and (rightPortrait and "CircleMask" or
+        "UI-HUD-UnitFrame-Player-Portrait-Mask") or "UI-HUD-ActionBar-IconFrame-Mask")
+    frame.RoundArt:SetPoint("CENTER", portrait)
+    frame.RoundArt:SetSize(size, size)
+    frame.RoundArt:SetShown(round)
+    frame.SquareArt:SetPoint("CENTER", portrait)
+    frame.SquareArt:SetSize(size*46/45, size)
+    frame.SquareArt:SetShown(saved.portrait == "square")
+    SetElement(frame, "Portrait", hasPortrait)
+    portrait:SetShown(hasPortrait)
 
     local ring = frame.ThreatRing
-    local scale = math.max(1, portraitSize) / 60
-    ring:SetSize(74 * scale, frame.threatAtlasHeight * scale)
-    ring:SetPoint("TOPLEFT", portrait, "TOPLEFT", -7 * scale, 5 * scale)
-    -- Keep only a narrow highlight above health when the header is hidden.
+    -- Keep the circular pulse behind square corners and over the round rim.
+    ring:SetDrawLayer(round and "ARTWORK" or "BORDER", 2)
+    local scale = size/(round and 68 or 60)
+    ring:SetSize(74*scale, frame.threatAtlasHeight*scale)
+    ring:SetPoint("CENTER", portrait, "CENTER", 0, (35-frame.threatAtlasHeight/2)*scale)
     local glow = frame.ThreatHeader
-    glow:SetHeight(headerH > 0 and headerH + 2 or 6)
-    glow:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", left-2, -headerH-1)
-    glow:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -right+3, -headerH-1)
+    glow:SetHeight(headerH > 0 and headerH+1 or 6)
+    glow:SetWidth(bodyW)
+    glow:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", x, -top-headerH-1)
+    if frame.CombatIndicator then
+        local combat = frame.CombatIndicator
+        combat:ClearAllPoints()
+        if hasPortrait then
+            combat:SetPoint("CENTER", portrait, "BOTTOMRIGHT", -4, 5)
+        else
+            combat:SetPoint("BOTTOMRIGHT", frame, "BOTTOMLEFT", -2, 0)
+        end
+    end
     UpdateFrameBorder(frame)
 
     for _, name in ipairs(INDICATORS) do SetElement(frame, name, saved.indicators == "show") end
     if frame.PlayerReadyCheck then frame.PlayerReadyCheck:SetAlpha(saved.indicators == "show" and 1 or 0) end
 
     if frame.Castbar then
-        local castHeight = (unit == "target") and 14 or 12
-        frame.Castbar:SetWidth(math.max(40, w - castHeight - 2))
+        frame.bodyInset, frame.barWidth = top, barW
+        local cast = frame.Castbar
+        cast:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", cfg.castHeight+5, top-5)
+        SizeCastAndAuraRows(frame)
         SetElement(frame, "Castbar", saved.castbar == "show")
     end
     if frame.Auras then
-        frame.Auras:SetWidth(w)
-        if frame.Auras.SetFlowLayoutMaximumLineSize then
-            frame.Auras:SetFlowLayoutMaximumLineSize(w)
-        end
-        frame.Auras:ClearAllPoints()
-        frame.Auras:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0,
-            frame.Castbar and saved.castbar == "show" and -25 or -5)
-        local buffs, debuffs = saved.buffs == "show", saved.debuffs == "show"
         local auras = frame.Auras
+        AnchorAuras(frame)
+        local buffs, debuffs = saved.buffs == "show", saved.debuffs == "show"
         auras:SetAuraGroupEnabled(auras.buffKey, buffs)
         auras:SetAuraGroupEnabled(auras.debuffKey, debuffs)
         SetElement(frame, "Auras", buffs or debuffs)
@@ -577,12 +665,12 @@ local function BuildUnitFrame(self, unit)
     self:SetScript("OnEnter", UnitFrame_OnEnter)
     self:SetScript("OnLeave", UnitFrame_OnLeave)
     self:SetSize(cfg.width, cfg.height)
+    self.bodyInset, self.barWidth = 0, cfg.width
     AnchorToNative(self, unit, cfg)
     self:SetClampedToScreen(true)
 
-    -- Reuse the PRD textures on our own secure frames. The small independent
-    -- classification accent is transparent in normal state.
-    self.NativeBorder = CreateBorder(self)
+    self.rightPortrait = unit == "target" or unit == "focus"
+    CreateFrameArt(self, self.rightPortrait)
     if PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR and self.colors then
         self.colors = setmetatable({health = PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR}, {__index = self.colors})
     end
@@ -592,7 +680,9 @@ local function BuildUnitFrame(self, unit)
     power.colorDisconnected = true
     power.colorTapping = true
     power.displayAltPower = (unit == "player")
-    self.NativePowerTrack = NativeTrack(power)
+    -- The neutral fill keeps oUF class, reaction and resource tints intact.
+    power:SetStatusBarTexture(BAR_ATLAS)
+    PixelSnap(power:GetStatusBarTexture())
     self.Power = power
 
     local health = CreateFrame("StatusBar", nil, self)
@@ -604,7 +694,8 @@ local function BuildUnitFrame(self, unit)
     health.incomingHealClampMode = Enum.UnitIncomingHealClampMode.MissingHealth
     health.incomingHealOverflow = 1
     health.damageAbsorbClampMode = Enum.UnitDamageAbsorbClampMode.MissingHealth
-    self.NativeHealthTrack = NativeTrack(health)
+    health:SetStatusBarTexture(BAR_ATLAS)
+    PixelSnap(health:GetStatusBarTexture())
 
     -- Establish valid geometry before oUF enables elements; layout settings
     -- will update these anchors after the secure unit has been spawned.
@@ -654,28 +745,23 @@ local function BuildUnitFrame(self, unit)
         return fs
     end
     self.NativeText = {
-        name = Font(self, "GameFontNormalSmall", "LEFT"),
-        level = Font(self, "GameFontNormalSmall", "RIGHT"),
+        name = Font(self, "GameFontNormalSmall", "CENTER"),
+        level = Font(overlay, "WhiteLargeNumberFont", "CENTER"),
         hpLeft = BarText(overlay, "LEFT"), hpRight = BarText(overlay, "RIGHT"),
         ppLeft = BarText(power, "LEFT"), ppRight = BarText(power, "RIGHT"),
     }
 
-    local portrait = self:CreateTexture(nil, "ARTWORK")
-    portrait:SetPoint("LEFT", self, "LEFT", 3, 0)
-    portrait:SetSize(36, 36)
-    -- oUF's default SetPortraitTexture call applies a circular cutout.
-    -- Request the full image and let the optional CircleMask do the cropping.
+    local portrait = PixelSnap(self:CreateTexture(nil, "ARTWORK"))
+    portrait:SetSize(60, 60)
     portrait.PostUpdate = function(texture, token, changed)
         if changed then SetPortraitTexture(texture, token, true) end
     end
     self.Portrait = portrait
-    local portraitTrack = PixelSnap(self:CreateTexture(nil, "BACKGROUND"))
-    UI.Track(portraitTrack, portrait)
-    self.NativePortraitTrack = portraitTrack
     local mask = self:CreateMaskTexture(nil, "ARTWORK")
     mask:SetAtlas("CircleMask")
     mask:SetAllPoints(portrait)
     self.NativePortraitMask = mask
+    portrait:AddMaskTexture(mask)
 
     -- Indicators anchored cleanly to frame edges (no floating portrait gaps).
     local raidTarget = overlay:CreateTexture(nil, "OVERLAY", nil, 4)
@@ -719,14 +805,14 @@ local function BuildUnitFrame(self, unit)
         self.QuestIndicator = quest
     end
 
-    CreateThreatGlow(self)
+    CreateThreatGlow(self, self.rightPortrait)
     self:RegisterEvent("UNIT_CLASSIFICATION_CHANGED", UpdateFrameBorder)
     self:RegisterEvent("UNIT_THREAT_SITUATION_UPDATE", UpdateFrameBorder)
     UpdateFrameBorder(self)
 
     -- Compact native Castbar on target and focus (leave PlayerCastingBarFrame to Blizzard Edit Mode).
-    if cfg.showCastbar then
-        local castHeight = (unit == "target") and 14 or 12
+    if cfg.castHeight then
+        local castHeight = cfg.castHeight
         local castbar = CreateFrame("StatusBar", nil, self)
         self.NativeCastTrack = NativeTrack(castbar)
         castbar:SetStatusBarColor(unpack(UI.gold))
@@ -763,18 +849,23 @@ local function BuildUnitFrame(self, unit)
             growthY = "DOWN",
             layoutLimit = cfg.width,
         })
-        local yOffset = cfg.showCastbar and -22 or -4
-        auras:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, yOffset)
-        auras:SetSize(cfg.width, 44)
-        auras.size = (unit == "target") and 20 or 18
+        -- TargetFrameAuraShared.lua and TargetFrameAuraButton.xml. Match the
+        -- native swipe and stack count without oversized countdown labels.
+        auras.size = 17
         auras.elementSpacing = 3
         auras.lineSpacing = 3
-        auras.groupSpacing = 6
+        auras.groupLineSpacing = 3
         auras.showCount = true
         auras.showDebuffBorder = true
         auras.showStealableBorder = true
+        auras.PostCreateButton = function(_, button)
+            button.Cooldown:SetHideCountdownNumbers(true)
+            button.Cooldown:SetReverse(true)
+            button.Cooldown:SetDrawEdge(true)
+            button.Count:SetFontObject(NumberFontNormalSmall)
+        end
         auras.debuffKey = auras:AddGroup("HARMFUL", { maxFrameCount = 16 })
-        auras.buffKey = auras:AddGroup("HELPFUL", { maxFrameCount = 16 })
+        auras.buffKey = auras:AddGroup("HELPFUL", { maxFrameCount = 16, layout = {forceNewLine = true} })
         self.Auras = auras
 
         -- CustomAuraContainerTemplate supplies Edit Mode samples. AddGroup
@@ -792,6 +883,17 @@ local function BuildUnitFrame(self, unit)
         label:SetPoint("CENTER")
         label:SetText("Cast bar")
         self.preview = preview
+
+        -- Closing a cast removes its space immediately, including in Edit Mode.
+        local function Reflow() AnchorAuras(self) end
+        self.Castbar:HookScript("OnShow", Reflow)
+        self.Castbar:HookScript("OnHide", Reflow)
+        preview.cast:HookScript("OnShow", Reflow)
+        preview.cast:HookScript("OnHide", Reflow)
+        hooksecurefunc(nativeFrames[unit], "UpdateSystemSettingBuffsOnTop", Reflow)
+        if unit == "focus" then
+            hooksecurefunc(nativeFrames[unit], "SetSmallSize", function() SizeCastAndAuraRows(self) end)
+        end
     end
 end
 
@@ -873,9 +975,10 @@ local function RegisterEditMode(frame, unit)
     slider("Power height", "powerHeight", 7, 24, 1, powerHidden)
     slider("Bar spacing", "spacing", 5, 14, 1, powerHidden)
     dropdown("Portrait", "portrait", choices("None", "none", "Square", "square", "Round", "round"))
-    slider("Portrait size", "portraitSize", 16, 56, 2, function(layout)
-        return GetUnitSettings(layout, unit).portrait == "none"
-    end)
+    add("Portrait size", "portraitSize", LEM.SettingType.Slider, {
+        minValue=16, maxValue=56, valueStep=2,
+        formatter=function(value) return math.floor(value*100/36+0.5).."%" end,
+    }, function(layout) return GetUnitSettings(layout, unit).portrait == "none" end)
     dropdown("Health color", "healthColor", choices("Native green", "native", "Class", "class", "Reaction", "reaction"))
     dropdown("Name", "name", shown)
     dropdown("Level", "level", shown)
