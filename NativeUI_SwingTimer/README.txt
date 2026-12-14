@@ -1,4 +1,4 @@
-NativeUI SwingTimer 2.1.2 | WoW Forever 16001
+NativeUI SwingTimer 2.1.1 (native-positioning branch) | WoW Forever 16001
 Requires NativeUI. See NativeUI/INSTALL.txt for upgrades.
 
 Enable Blizzard's swing timer. Under Settings > AddOns > NativeUI > Swing Timer
@@ -24,7 +24,7 @@ progress, opacity, range and text settings without running a clock.
 Existing layout-specific presentation preferences are retained; obsolete
 coordinates and dimensions are ignored (left in the DB for downgrade).
 At very small native heights text may be tight, as with native settings.
-If startup anchoring fails the original artwork is retained.
+If startup or subsequent layout anchoring fails, the original artwork is restored for the session and the error is recorded in /nativeui status.
 
 Source checked: Gethe/wow-ui-source forever:
 Blizzard_SwingTimer/Blizzard_SwingTimer.lua and .xml;

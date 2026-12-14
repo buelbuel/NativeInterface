@@ -281,10 +281,28 @@ local function Refresh()
     group:Show()
 end
 
+local function RestoreNative()
+    failed = true
+    queued = false
+    pending = false
+    if group then group:Hide() end
+    if entries then
+        for _, e in ipairs(entries) do
+            e.visible = false
+            e.frame.Background:Show()
+            e.frame.Border:Show()
+            e.frame.StatusBar:Show()
+        end
+    end
+    UI.initialized.SwingTimer = false
+end
+
 local function Schedule()
     if failed or queued then return end
     queued = true
-    C_Timer.After(0, Refresh)
+    C_Timer.After(0, function()
+        if not UI.Try("SwingTimer", "layout", Refresh) then RestoreNative() end
+    end)
 end
 
 local function Set(name, key, value)
@@ -340,6 +358,7 @@ end
 local function InstallFrames()
     if failed or entries or not db or not (SwingTimerMainHandFrame and SwingTimerOffHandFrame and SwingTimerRangedFrame) then return end
     if InCombatLockdown() then pending = true; return end
+    pending = false
     for _, f in ipairs({SwingTimerMainHandFrame, SwingTimerOffHandFrame, SwingTimerRangedFrame}) do CheckAnchor(f) end
     assert(LEM and LEM.AddSystemSettings, "LibEditMode system settings unavailable")
     group = CreateFrame("Frame", "NativeSwingTimerGroup", UIParent)
@@ -354,9 +373,10 @@ local function InstallFrames()
     }
     for _, e in ipairs(entries) do
         for _, script in ipairs({"OnShow","OnHide","OnSizeChanged"}) do e.frame:HookScript(script,Schedule) end
-        for _, method in ipairs({"SetIsInEditMode","SetAlpha","UpdateSystemSettingVisibility",
+        for _, method in ipairs({"SetIsInEditMode","UpdateSystemSettingVisibility",
             "UpdateSystemSettingShowBarTitle","UpdateSystemSettingShowTime","UpdateFrameState",
-            "UpdateSystemSettingScale","UpdateSystemSettingWidth","UpdateSystemSettingHeight"}) do
+            "UpdateSystemSettingScale","UpdateSystemSettingWidth","UpdateSystemSettingHeight",
+            "UpdateFramePositions"}) do
             hooksecurefunc(e.frame, method, Schedule)
         end
     end
@@ -375,19 +395,7 @@ local function InstallFrames()
 end
 
 local function Install()
-    if not UI.Try("SwingTimer", "installation", InstallFrames) then
-        failed = true
-        if group then group:Hide() end
-        if entries then
-            for _, e in ipairs(entries) do
-                e.visible = false
-                e.frame.Background:Show()
-                e.frame.Border:Show()
-                e.frame.StatusBar:Show()
-            end
-        end
-        UI.initialized.SwingTimer = false
-    end
+    if not UI.Try("SwingTimer", "installation", InstallFrames) then RestoreNative() end
 end
 
 loader:SetScript("OnEvent", function(_, event, addon)
