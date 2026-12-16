@@ -1,42 +1,29 @@
 local UI = NativeUI
-local store = UI.Register("Minimap")
-if not store then return end
-local ADDON = ...
+local db = UI.Register("Minimap")
+if not db then return end
+db.hideCompartment = db.hideCompartment == true
+local events = CreateFrame("Frame")
 local MASK = "Interface\\ChatFrame\\ChatFrameBackground"
-local border, db, queued, pending
+local border, queued, layoutRunning
 local hooked = setmetatable({}, { __mode = "k" })
 local librarySeen
-local pingHooked
 local directions = setmetatable({}, { __mode = "k" })
-local installed = setmetatable({}, { __mode = "k" })
-local layoutRunning, loggedIn
 local abs, max, min, sqrt = math.abs, math.max, math.min, math.sqrt
 local select = select
 local BLOCKED = { "pin", "waypoint", "quest", "route", "marker", "node", "objective", "arrow" }
 local stemCache = setmetatable({}, { __mode = "k" })
 local dirty = setmetatable({}, { __mode = "k" })
 local needDiscovery, needGeometry, needMask
-local ScheduleWork, Track
-local function HookOnce(object, name, callback, script)
-    if not object then return end
-    local state = installed[object] or {}
-    installed[object] = state
-    if state[name] then return end
-    if script then
-        if not object.HasScript or not object:HasScript(name) or not object.HookScript then return end
-        object:HookScript(name, callback)
-    else
-        if type(object[name]) ~= "function" then return end
-        hooksecurefunc(object, name, callback)
-    end
-    state[name] = true
-end
+local ScheduleWork
 local RIM = 6
 
 function GetMinimapShape() return "SQUARE" end
 
 local function CanLayout()
-    if InCombatLockdown() then pending = true; return false end
+    if InCombatLockdown() then
+        events:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return false
+    end
     return Minimap and MinimapBackdrop and MinimapCluster
 end
 
@@ -56,9 +43,7 @@ local function ApplyMask()
     Minimap:SetMaskTexture(MASK)
     -- The native quest perimeter uses circular geometry. Keep quest fills
     -- and objective markers, but suppress the incompatible ring.
-    if type(Minimap.SetQuestBlobRingAlpha) == "function" then
-        Minimap:SetQuestBlobRingAlpha(0)
-    end
+    Minimap:SetQuestBlobRingAlpha(0)
     if MinimapCompassTexture then MinimapCompassTexture:SetAlpha(0) end
     if MinimapCompassTextureUnderlay then MinimapCompassTextureUnderlay:SetAlpha(0) end
 end
@@ -101,17 +86,11 @@ local function EnsureBorder()
     right:SetPoint("TOPLEFT", topRight, "BOTTOMLEFT")
     right:SetPoint("BOTTOMRIGHT", bottomRight, "TOPRIGHT")
 
-    border = {
-        topLeft = topLeft, topRight = topRight,
-        bottomLeft = bottomLeft, bottomRight = bottomRight,
-        top = top, bottom = bottom, left = left, right = right,
-    }
+    border = true
 end
 
 local function ApplyGeometry()
     EnsureBorder()
-    -- A separately exposed native north tag is not hidden or replaced.
-    -- Forever builds that bake it into the round atlas retain no separate tag.
     local diel = MinimapCluster.DielFrame
     if diel and Minimap:GetEffectiveScale() > 0 then
         -- Keep Blizzard's native inverse scale and place the indicator on the top edge.
@@ -123,7 +102,7 @@ end
 -- Keep a launcher's direction independent of our previous square anchor.
 -- A fresh anchor from its owner (e.g. after a drag) supersedes our cached one.
 local function Snap(frame)
-    if not frame or not frame:IsShown() or not CanLayout() then return end
+    if not frame:IsShown() then return end
     if frame.IsProtected and frame:IsProtected() then return end
     if frame.isMoving or (frame.IsDragging and frame:IsDragging()) then return end
     local fs, ms = frame:GetEffectiveScale(), Minimap:GetEffectiveScale()
@@ -181,12 +160,7 @@ end
 local function LegacyLauncher(frame, parent)
     local stem = LauncherStem(frame)
     if not stem or (frame.IsProtected and frame:IsProtected()) then return false end
-    -- If the addon API is present, require that the named owner is loaded.
-    if C_AddOns and C_AddOns.IsAddOnLoaded then
-        if not C_AddOns.IsAddOnLoaded(stem) then return false end
-    elseif not frame:GetScript("OnDragStart") then
-        return false
-    end
+    if not C_AddOns.IsAddOnLoaded(stem) then return false end
     local point, relative, relativePoint, x, y = frame:GetPoint(1)
     local width, height = frame:GetSize()
     if not width or not height or width < 18 or height < 18 or width > 64 or height > 64 then return false end
@@ -205,11 +179,11 @@ local function QueueLauncher(frame)
     ScheduleWork()
 end
 
-Track = function(frame)
+local function Track(frame)
     if not frame then return end
     if not hooked[frame] then
-        HookOnce(frame, "OnShow", QueueLauncher, true)
-        HookOnce(frame, "OnDragStop", QueueLauncher, true)
+        frame:HookScript("OnShow", QueueLauncher)
+        frame:HookScript("OnDragStop", QueueLauncher)
         hooked[frame] = true
     end
     dirty[frame] = true
@@ -240,12 +214,12 @@ end
 local function Discover()
     local lib = LibStub and LibStub:GetLibrary("LibDBIcon-1.0", true)
     if lib then
-        if librarySeen ~= lib and lib.RegisterCallback then
-            lib.RegisterCallback(hooked, "LibDBIcon_IconCreated", IconCreated)
+        if librarySeen ~= lib then
+            if lib.RegisterCallback then lib.RegisterCallback(hooked, "LibDBIcon_IconCreated", IconCreated) end
+            if lib.Refresh then hooksecurefunc(lib, "Refresh", LibraryChanged) end
+            if lib.Register then hooksecurefunc(lib, "Register", LibraryChanged) end
             librarySeen = lib
         end
-        HookOnce(lib, "Refresh", LibraryChanged)
-        HookOnce(lib, "Register", LibraryChanged)
         if lib.GetButtonList and lib.GetMinimapButton then
             for _, name in ipairs(lib:GetButtonList() or {}) do Track(lib:GetMinimapButton(name)) end
         end
@@ -276,12 +250,11 @@ local function FlushWork()
     queued = false
     if not CanLayout() then return end
     layoutRunning = true
-    local ok, err = pcall(RunLayout)
+    local ok = UI.Try("Minimap", "layout", RunLayout)
     layoutRunning = false
     if not ok then
         -- The next real event can retry, without an unbounded error loop.
         needDiscovery, needGeometry, needMask = true, true, true
-        geterrorhandler()(err)
         return
     end
     if needDiscovery or needGeometry or needMask or next(dirty) then ScheduleWork() end
@@ -292,36 +265,25 @@ ScheduleWork = function(discover, geometry, mask)
     needGeometry = needGeometry or geometry
     needMask = needMask or mask
     if queued or layoutRunning then return end
-    if InCombatLockdown() then pending = true; return end
+    if not CanLayout() then return end
     queued = true
     C_Timer.After(0, FlushWork)
 end
 
 local function ScheduleGeometry() ScheduleWork(false, true) end
 local function RecoverShape() ScheduleWork(false, true, true) end
-local function DiscoverAndRecover() ScheduleWork(true, true, true) end
-local function DiscoverLate() ScheduleWork(true) end
-
-local function HideCompartmentIfRequested()
-    if db and db.hideCompartment and AddonCompartmentFrame then
-        if InCombatLockdown() then pending = true; return end
-        AddonCompartmentFrame:Hide()
-    end
-end
-
 local function ApplyCompartment()
-    if not db or not AddonCompartmentFrame then return end
-    if InCombatLockdown() then pending = true; return end
+    if not CanLayout() then return end
     if db.hideCompartment then
         AddonCompartmentFrame:Hide()
-    elseif AddonCompartmentFrame.UpdateDisplay then
-        -- Respect Blizzard's addon count and game rules instead of forcing Show().
+    else
+        -- Blizzard decides visibility from the addon count and game rules.
         AddonCompartmentFrame:UpdateDisplay()
     end
 end
 
 UI.settings.Minimap = function(category)
-    local setting = Settings.RegisterProxySetting(category, "NativeUI_HideCompartment", "boolean",
+    local setting = Settings.RegisterProxySetting(category, "NativeUI_HideCompartment", Settings.VarType.Boolean,
         "Hide addon compartment button", false, function() return db.hideCompartment end,
         function(value)
             db.hideCompartment = value
@@ -333,8 +295,7 @@ end
 -- Blizzard's stock handler pings only inside the inscribed circle.
 -- Add the missing plain-left-click corner area, without replacing the native handler.
 local function CornerPing(map, button, down)
-    if button ~= "LeftButton" or down or InCombatLockdown() or IsModifierKeyDown()
-        or type(map.PingLocation) ~= "function" then return end
+    if button ~= "LeftButton" or down or InCombatLockdown() or IsModifierKeyDown() then return end
     local scale = map:GetEffectiveScale()
     local cx, cy = map:GetCenter()
     if not cx or not cy or not scale or scale <= 0 then return end
@@ -346,70 +307,45 @@ local function CornerPing(map, button, down)
     end
 end
 
-local function InstallHooks()
-    if not MinimapCluster or not Minimap then return end
-    HookOnce(MinimapCluster, "UpdateMinimapConfig", RecoverShape)
-    HookOnce(MinimapCluster, "SetEditModeScale", ScheduleGeometry)
-    HookOnce(MinimapCluster, "SetHeaderUnderneath", ScheduleGeometry)
-    HookOnce(MinimapCluster, "ApplyExternalEventURLButtonAnchor", ScheduleGeometry)
-    HookOnce(Minimap, "OnSizeChanged", ScheduleGeometry, true)
-    HookOnce(Minimap, "OnShow", RecoverShape, true)
-    -- Use whichever native release handler is actually installed; never both.
-    if not pingHooked then
-        local script = Minimap:GetScript("OnMouseUp") and "OnMouseUp"
-            or (Minimap:GetScript("OnClick") and "OnClick")
-        if script and Minimap:HasScript(script) then
-            HookOnce(Minimap, script, CornerPing, true)
-            pingHooked = true
-        end
-    end
-    -- OpenMap lives inside the native world map. Recheck after it closes,
-    -- but do not modify any of its map frames, pins, zoom or routing code.
-    HookOnce(WorldMapFrame, "OnHide", RecoverShape, true)
-    HookOnce(AddonCompartmentFrame, "UpdateDisplay", HideCompartmentIfRequested)
-    HookOnce(AddonCompartmentFrame, "OnShow", HideCompartmentIfRequested, true)
+local function Install()
+    hooksecurefunc(MinimapCluster, "UpdateMinimapConfig", RecoverShape)
+    hooksecurefunc(MinimapCluster, "SetEditModeScale", ScheduleGeometry)
+    hooksecurefunc(MinimapCluster, "SetHeaderUnderneath", ScheduleGeometry)
+    hooksecurefunc(MinimapCluster, "ApplyExternalEventURLButtonAnchor", ScheduleGeometry)
+    Minimap:HookScript("OnSizeChanged", ScheduleGeometry)
+    Minimap:HookScript("OnShow", RecoverShape)
+    Minimap:HookScript("OnMouseUp", CornerPing)
+    WorldMapFrame:HookScript("OnHide", RecoverShape)
+    AddonCompartmentFrame:HookScript("OnShow", function()
+        if db.hideCompartment then ApplyCompartment() end
+    end)
+    ApplyCompartment()
+    events:RegisterEvent("ADDON_LOADED")
+    events:RegisterEvent("PLAYER_ENTERING_WORLD")
+    ScheduleWork(true, true, true)
+    UI.initialized.Minimap = true
 end
 
--- Establish shape before other addons position their launchers; batch discovery at login.
-InstallHooks()
-if CanLayout() then ApplyMask(); ApplyGeometry() end
-local events = CreateFrame("Frame")
-for _, event in ipairs({"ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "SETTINGS_LOADED"}) do
-    if not C_EventUtils or not C_EventUtils.IsEventValid or C_EventUtils.IsEventValid(event) then
-        events:RegisterEvent(event)
-    end
+-- Establish the square before other addons position their launchers.
+if CanLayout() then
+    UI.Try("Minimap", "initial shape", function()
+        ApplyMask()
+        ApplyGeometry()
+    end)
 end
-events:SetScript("OnEvent", function(_, event, name)
-    if event == "ADDON_LOADED" then
-        if name == ADDON then
-            db = store
-            if db.hideCompartment == nil then db.hideCompartment = false end
-            ApplyCompartment()
-        elseif loggedIn then
-            -- Load-on-demand addons can introduce legacy buttons or native frames.
-            InstallHooks()
-            DiscoverLate()
-            ApplyCompartment()
-        end
-    elseif event == "PLAYER_LOGIN" then
-        UI.Try("Minimap", "login", function()
-            loggedIn = true
-            InstallHooks()
-            if db then ApplyCompartment() end
-            DiscoverAndRecover()
-            C_Timer.After(1, DiscoverLate)
-            UI.initialized.Minimap = true
-        end)
-    elseif event == "SETTINGS_LOADED" then
-        if db then ApplyCompartment() end
+events:RegisterEvent("PLAYER_LOGIN")
+events:SetScript("OnEvent", function(self, event)
+    if event == "PLAYER_LOGIN" then
+        self:UnregisterEvent(event)
+        UI.Try("Minimap", "login", Install)
+    elseif event == "ADDON_LOADED" then
+        -- A load-on-demand addon may have added a legacy launcher.
+        ScheduleWork(true)
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        ScheduleWork(true, true, true)
     elseif event == "PLAYER_REGEN_ENABLED" then
-        if not pending then return end
-        pending = false
+        self:UnregisterEvent(event)
         ApplyCompartment()
         ScheduleWork()
-    elseif event == "PLAYER_ENTERING_WORLD" then
-        InstallHooks()
-        ApplyCompartment()
-        DiscoverAndRecover()
     end
 end)

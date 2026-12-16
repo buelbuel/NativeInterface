@@ -1,13 +1,11 @@
 ## Interface: 16001
 ## Title: NativeUI
-## Notes: Shared settings, artwork and Edit Mode support.
+## Notes: Shared settings and module management for NativeUI.
 ## Author: buelbuel
-## Version: 2.1.1
+## Version: 3.0.0
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 ## Group: NativeUI
 ## SavedVariables: NativeUIDB
-Libs\LibEditMode\namespaced.lua
-Libs\LibEditMode\embed.xml
 Migration.lua
 Core.lua
 Settings.lua

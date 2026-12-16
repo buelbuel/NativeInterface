@@ -1,35 +1,49 @@
 # NativeUI development rules
 
-Target WoW Forever (16001). Fix broken login, visibility or configuration before
-adding features. Keep changes small and use established addon patterns. Preserve
-native controls, visual design, existing saved variables and Edit Mode layouts.
+Target WoW Forever (Interface 16001). Keep the core small and the three
+optional modules independent. Preserve saved choices and native layouts.
+Prioritize login, visibility and configuration failures over new features.
 
-## Source first
+## Implementation
 
-* Read the relevant Forever FrameXML, XML templates and generated API
-  documentation before using or changing an API. Record the source revision
-  and paths in the review. Check assertions, required arguments, return values,
-  secure delegates, combat restrictions and secret values. Retail behavior
-  alone is insufficient.
-* Trace TOC order, namespaces and event timing through the actual vendored
-  libraries. Recheck oUF's Spawn and DisableBlizzard before any library update.
-  Keep Blizzard frames operational until the replacements are ready.
-* Keep errors actionable. Preserve the Lua error and stack, isolate optional
-  module failures and provide on-demand diagnostics. Avoid polling, speculative
-  compatibility code, and silent exception handlers.
+- Read the relevant Forever Lua, XML and generated API documentation before
+  using or changing APIs. Check load order, arguments, callbacks, combat
+  restrictions and secret values. Record the revision and paths reviewed.
+- Blizzard owns data, timing, visibility, positioning and native interactions.
+  Keep additions limited to presentation. Avoid extra clocks, combat-log
+  parsing, permanent update handlers and repeated initialization.
+- Isolate module failures and report the original error with its stack.
+  Keep `/nativeui status` actionable. Avoid speculative compatibility layers.
+- Keep the sole LibEditMode copy private to Swing Timer. Preserve its license
+  and check its namespace, load order and callbacks before updating it.
 
-## Evidence and acceptance
+## Source record for 3.0.0
 
-* Run `bash tests/check.sh` for Lua 5.1 syntax, independent saved-variable
-  migration and ZIP checks. Keep GitHub Actions focused on these checks and
-  artifact distribution. Do not build or maintain a simulated WoW runtime,
-  permissive widget stubs or mock-heavy regression suites.
-* Validate changes in the running Forever client using the relevant README
-  checklist. Check a fresh installation and an upgrade, each affected module
-  alone with the core and the complete suite. Include login, reload, combat,
-  Edit Mode and interactions with disabled modules.
-* Report source inspection, offline checks and live observations separately.
-  Only live-client validation can establish acceptance. Record build, module
-  selection, layout, reproduction steps, first Lua error and `/nativeui status`
-  for regressions. If the client is unavailable, state which checks remain
-  open. Keep this release in draft until the owner validates it in-game.
+[Forever 28a0b34](https://github.com/Gethe/wow-ui-source/tree/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns)
+
+- Blizzard_AddOnList/AddonList.lua, Blizzard_Settings_Shared/Blizzard_Settings.lua,
+  Blizzard_SettingsInbound.lua and Blizzard_SettingControls.lua.
+- Blizzard_Minimap/Mainline and Camelot Minimap and AddonCompartment Lua/XML,
+  Blizzard_BattlefieldMap/Mainline/Blizzard_BattlefieldMap.xml.
+- Blizzard_DamageMeter/DamageMeter.lua, DamageMeterSessionWindow,
+  DamageMeterEntry and DamageMeterSourceWindow Lua/XML. SetupEntry registers
+  clicks. InitEntry resets the native click script. Both scroll layouts use
+  the header's bottom edge. See Blizzard_Menu/Menu.lua, MenuUtil.lua and
+  DropdownButton.lua for menu ownership and generators.
+- Blizzard_SwingTimer/Blizzard_SwingTimer.lua and XML, Blizzard_EditMode/Shared
+  EditModeManager.lua, EditModeSystemTemplates.lua and EditModeSettingDisplayInfo.lua,
+  Blizzard_ManagedFrameSystem/Shared/ManagedFrameSystem.lua.
+- Blizzard_APIDocumentationGenerated documentation for AddOns, MinimapFrame,
+  DamageMeter, SimpleButton, SimpleScriptRegion and SimpleStatusBar.
+
+## Acceptance
+
+Run `bash tests/check.sh` for Lua 5.1 syntax, independent saved-variable
+migration and packaging. Keep CI focused on these checks and the installation
+artifact. Avoid simulated WoW runtimes or permissive API mocks.
+
+Report source review, offline checks and live observations separately.
+Only the running Forever client establishes acceptance. Follow the README
+checklist for fresh and upgraded installs. Record the client build, layout,
+module selection, first error, reproduction steps and `/nativeui status`.
+Keep the GitHub release in draft until the owner confirms live validation.

@@ -1,12 +1,12 @@
+local _, ns = ...
 local UI = NativeUI
-local store = UI.Register("SwingTimer")
-if not store then return end
--- Forever 16001. Only the native SwingTimerMixin runs a clock.
-local LEM = UI.EditMode
-local loader = CreateFrame("Frame")
-local group, entries, queued, pending, failed, missingAnchorWarned
-local db = store
-db.layouts = db.layouts or {}
+local db = UI.Register("SwingTimer")
+if not db then return end
+
+local LEM = ns.LibEditMode
+local group, entries, queued, failed, missingAnchorWarned
+if type(db.layouts) ~= "table" then db.layouts = {} end
+local layouts = db.layouts
 local active = "Modern"
 local defaults = {layout="separate", style="slim", direction="elapsed",
     spacing=3, thickness=4}
@@ -24,20 +24,21 @@ end
 
 local function Profile(name)
     name = name or active
-    if not db.layouts[name] then
-        local p = {}
-        for key, value in pairs(defaults) do p[key] = value end
-        -- Preserve the pre-0.5 global choices as seeds for existing layouts.
+    local p = layouts[name]
+    if type(p) ~= "table" then
+        p = {}
+        -- Early standalone versions stored these two choices globally.
         if Valid("layout", db.layout) then p.layout = db.layout end
         if Valid("style", db.style) then p.style = db.style end
-        db.layouts[name] = p
+        layouts[name] = p
     end
-    local p = db.layouts[name]
     for key, value in pairs(defaults) do
-        if p[key] == nil then p[key] = value end
+        if type(p[key]) ~= type(value) or (options[key] and not Valid(key, p[key])) then
+            p[key] = value
+        end
     end
-    -- The old coordinates remain in the database for downgrade only. No
-    -- renderer or settings control reads them; Blizzard owns geometry.
+    p.spacing = math.max(0, math.min(12, p.spacing))
+    p.thickness = math.max(2, math.min(8, p.thickness))
     return p
 end
 
@@ -56,7 +57,8 @@ end
 local function Label(parent)
     local text = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     text:SetWordWrap(false)
-    UI.Shadow(text)
+    text:SetShadowColor(0, 0, 0, 1)
+    text:SetShadowOffset(1, -1)
     return text
 end
 
@@ -65,8 +67,7 @@ end
 local function Progress(e)
     if failed or not e.visible then return end
     local source = e.frame.StatusBar
-    local running = e.frame:HasSwingTimer()
-    local sample = e.frame.isInEditMode and not running
+    local sample = e.frame.isInEditMode and not e.frame:HasSwingTimer()
     local value = sample and e.sample or source:GetValue()
     -- SetValue accepts restricted values. If a client restricts this
     -- fraction, mirror the leading edge in C instead of doing Lua math.
@@ -75,7 +76,7 @@ local function Progress(e)
         e.reverse = reverse
         e.bar:SetReverseFill(reverse)
     end
-    if e.remaining and not reverse and (running or sample) then value = 1 - value end
+    if e.remaining and not reverse and (sample or e.frame:HasSwingTimer()) then value = 1 - value end
     e.bar:SetValue(value)
     if e.showTime then
         e.time:SetText(sample and e.sampleTime or source.TimeLabel:GetText())
@@ -147,8 +148,7 @@ local function PositionText(e)
     end
 end
 
--- Native frames are ordinary SwingTimerFrameTemplate systems, not the
--- restricted aura containers. Check the actual objects before any anchoring.
+-- Verify the native systems before anchoring any presentation frames.
 local function CheckAnchor(frame)
     local forbidden = frame:IsForbidden()
     local restricted = frame:IsAnchoringRestricted()
@@ -183,7 +183,7 @@ local function PaintLane(e, p, separate, width, height)
         bar:SetStatusBarTexture(e.frame.barTexture)
         bar:SetStatusBarColor(1,1,1)
     else
-        bar:SetStatusBarTexture(UI.fill)
+        bar:SetStatusBarTexture("UI-HUD-CoolDownManager-Bar")
         bar:SetStatusBarColor(e.r,e.g,e.b)
     end
     Snap(bar:GetStatusBarTexture())
@@ -222,7 +222,10 @@ local function Combined(p, count)
     local padX = math.min(5, width / 4)
     local padY = math.min(4, height / 4)
     local innerW = width - 2*padX
-    local laneH = height - 2*padY
+    local fillH = height - 2*padY
+    -- At the native minimum height (15), the inset fill is only 7.5 high.
+    -- Give the labels room inside the track without widening the fill.
+    local laneH = math.min(height, math.max(14, fillH))
     local stride = laneH + p.spacing
     local totalH = rail and height or height + (count-1)*stride
     local gap = rail and math.min(2, innerW / (2*count)) or 0
@@ -241,10 +244,10 @@ local function Combined(p, count)
             view:SetScale(1)
             view:ClearAllPoints()
             local x = padX + (rail and index*(laneW+gap) or 0)
-            local y = padY + (rail and 0 or index*stride)
+            local y = (height - laneH)/2 + (rail and 0 or index*stride)
             view:SetPoint("BOTTOMLEFT", group, "BOTTOMLEFT", x, y)
             view:SetSize(laneW, laneH)
-            PaintLane(e, p, false, laneW, laneH)
+            PaintLane(e, p, false, laneW, fillH)
             index = index + 1
         end
     end
@@ -284,7 +287,6 @@ end
 local function RestoreNative()
     failed = true
     queued = false
-    pending = false
     if group then group:Hide() end
     if entries then
         for _, e in ipairs(entries) do
@@ -297,12 +299,14 @@ local function RestoreNative()
     UI.initialized.SwingTimer = false
 end
 
+local function ApplyLayout()
+    if not UI.Try("SwingTimer", "layout", Refresh) then RestoreNative() end
+end
+
 local function Schedule()
     if failed or queued then return end
     queued = true
-    C_Timer.After(0, function()
-        if not UI.Try("SwingTimer", "layout", Refresh) then RestoreNative() end
-    end)
+    C_Timer.After(0, ApplyLayout)
 end
 
 local function Set(name, key, value)
@@ -330,10 +334,10 @@ local function Controls()
         settings[#settings+1] = setting
         return setting
     end
-    Add("layout","Layout",nil,nil,nil,
+    Add("layout","Presentation",nil,nil,nil,
         "Separate uses each Blizzard timer position. Combined layouts use Main Hand position, width, height and scale. Move the original Main Hand handle in Edit Mode.")
     Add("style","Appearance",nil,nil,nil,
-        "Single track puts each weapon in its own section of the same bar.")
+        "Choose a native bevel, compact texture or thin progress fill.")
     Add("direction","Progress",nil,nil,nil,"Countdown text always shows Blizzard's remaining time.")
     Add("spacing","Lane spacing",0,12,1).hidden = function(name) return Profile(name).layout ~= "stack" end
     Add("thickness","Fill height",2,8,1).hidden = function(name) return Profile(name).style ~= "marker" end
@@ -344,7 +348,7 @@ UI.settings.SwingTimer = function(category)
     for _, setting in ipairs(settings) do
         if setting.values then
             local proxy = Settings.RegisterProxySetting(category, "NativeSwingTimer_"..setting.key,
-                "string", setting.name, setting.default, function() return setting.get(active) end,
+                Settings.VarType.String, setting.name, setting.default, function() return setting.get(active) end,
                 function(value) setting.set(active,value) end)
             Settings.CreateDropdown(category, proxy, function()
                 local list = Settings.CreateControlTextContainer()
@@ -356,11 +360,9 @@ UI.settings.SwingTimer = function(category)
 end
 
 local function InstallFrames()
-    if failed or entries or not db or not (SwingTimerMainHandFrame and SwingTimerOffHandFrame and SwingTimerRangedFrame) then return end
-    if InCombatLockdown() then pending = true; return end
-    pending = false
+    assert(SwingTimerMainHandFrame and SwingTimerOffHandFrame and SwingTimerRangedFrame,
+        "Blizzard_SwingTimer frames unavailable")
     for _, f in ipairs({SwingTimerMainHandFrame, SwingTimerOffHandFrame, SwingTimerRangedFrame}) do CheckAnchor(f) end
-    assert(LEM and LEM.AddSystemSettings, "LibEditMode system settings unavailable")
     group = CreateFrame("Frame", "NativeSwingTimerGroup", UIParent)
     group:SetRolesets("swingTimers")
     group:EnableMouse(false)
@@ -373,15 +375,29 @@ local function InstallFrames()
     }
     for _, e in ipairs(entries) do
         for _, script in ipairs({"OnShow","OnHide","OnSizeChanged"}) do e.frame:HookScript(script,Schedule) end
-        for _, method in ipairs({"SetIsInEditMode","UpdateSystemSettingVisibility",
-            "UpdateSystemSettingShowBarTitle","UpdateSystemSettingShowTime","UpdateFrameState",
-            "UpdateSystemSettingScale","UpdateSystemSettingWidth","UpdateSystemSettingHeight",
-            "UpdateFramePositions"}) do
+        -- Size and visibility changes already fire the scripts above. During
+        -- editing all native frames stay shown, even when eligibility changes.
+        hooksecurefunc(e.frame, "UpdateFrameState", function(frame)
+            if frame.isInEditMode and frame:IsRangeCheckEnabled() ~= e.visible then Schedule() end
+        end)
+        for _, method in ipairs({"SetIsInEditMode", "UpdateSystemSettingScale",
+            "UpdateSystemSettingShowBarTitle", "UpdateSystemSettingShowTime"}) do
             hooksecurefunc(e.frame, method, Schedule)
         end
     end
     -- Extend the real native dialogs; no second drag handle or saved position.
     LEM:AddSystemSettings(Enum.EditModeSystem.SwingTimer, settings)
+    LEM:RegisterCallback("create", function(name, _, source)
+        if source and layouts[source] then layouts[name] = CopyTable(layouts[source]) end
+    end)
+    LEM:RegisterCallback("rename", function(old, name)
+        layouts[name], layouts[old] = layouts[old], nil
+    end)
+    LEM:RegisterCallback("delete", function(name) layouts[name] = nil end)
+    LEM:RegisterCallback("layout", function(name)
+        active = name or "Modern"
+        Schedule()
+    end)
     active = LEM:GetActiveLayoutName() or active
     Refresh()
     -- Only retire Blizzard artwork after the renderer has been configured.
@@ -390,25 +406,17 @@ local function InstallFrames()
         e.frame.Border:Hide()
         e.frame.StatusBar:Hide()
     end
-    loader:UnregisterEvent("ADDON_LOADED")
     UI.initialized.SwingTimer = true
 end
 
-local function Install()
-    if not UI.Try("SwingTimer", "installation", InstallFrames) then RestoreNative() end
-end
-
-loader:SetScript("OnEvent", function(_, event, addon)
-    if event == "PLAYER_LOGIN" then
-        UI.Layouts(db, function(name) active = name; Schedule() end)
-        active = LEM:GetActiveLayoutName() or active
-        UI.AfterCombat(Install)
-    elseif event == "ADDON_LOADED" and addon == "Blizzard_SwingTimer" then
-        UI.AfterCombat(Install)
-    elseif event == "PLAYER_REGEN_ENABLED" and pending then
-        if entries then Schedule() else Install() end
+-- Blizzard_SwingTimer is a startup addon. Defer only a login in combat.
+local loader = CreateFrame("Frame")
+loader:RegisterEvent("PLAYER_LOGIN")
+loader:SetScript("OnEvent", function(self, event)
+    self:UnregisterEvent(event)
+    if InCombatLockdown() then
+        self:RegisterEvent("PLAYER_REGEN_ENABLED")
+    elseif not UI.Try("SwingTimer", "installation", InstallFrames) then
+        RestoreNative()
     end
 end)
-loader:RegisterEvent("ADDON_LOADED")
-loader:RegisterEvent("PLAYER_LOGIN")
-loader:RegisterEvent("PLAYER_REGEN_ENABLED")

@@ -6,7 +6,7 @@ from pathlib import Path
 
 def migrate(folder):
     tables = []
-    for addon in ("NativeSquareMinimap", "NativeUnitFrames", "NativeSwingTimer"):
+    for addon in ("NativeSquareMinimap", "NativeSwingTimer"):
         source = folder / (addon + ".lua")
         if not source.exists():
             continue

@@ -38,12 +38,8 @@ local function Module(root, overview, category, layout, module, guid)
         Header(layout, "Remove "..module.old.." and reload.")
     elseif not UI.modules[key] then
         Header(layout, "Enable in NativeUI and reload.")
-    elseif UI.settings[key] then
+    else
         UI.settings[key](category)
-    elseif key == "UnitFrames" then
-        Header(layout, "Select a unit frame in Edit Mode to customize it.")
-    elseif key == "DamageMeter" then
-        Header(layout, "Use Blizzard’s Damage Meter controls in Edit Mode.")
     end
 end
 
@@ -53,7 +49,7 @@ loader:SetScript("OnEvent", function(self)
     self:UnregisterEvent("PLAYER_LOGIN")
     local root, layout = Settings.RegisterVerticalLayoutCategory("NativeUI")
     Header(layout, "NativeUI "..UI.version.."   •   Current session")
-    Header(layout, "Checkbox changes require a reload.")
+    Header(layout, "Reload after enabling or disabling modules.")
     local _, general = Settings.RegisterVerticalLayoutSubcategory(root, "General")
     Header(general, "Module choices apply to this character.")
     Header(general, "Use Edit Mode to move and resize frames.")

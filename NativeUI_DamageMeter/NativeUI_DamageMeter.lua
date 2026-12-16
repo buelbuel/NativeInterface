@@ -4,11 +4,13 @@ if not store then return end
 
 local defaults = { header = "transparent", background = "flat", showHandle = true, editHeader = true }
 for key, value in pairs(defaults) do
-    if store[key] == nil then store[key] = value end
+    if type(store[key]) ~= type(value) then store[key] = value end
 end
 
 local headers = { {"native", "Native"}, {"transparent", "Transparent"}, {"headerless", "Headerless"} }
 local backgrounds = { {"native", "Native"}, {"flat", "Flat"}, {"transparent", "Transparent"} }
+if store.header ~= "native" and store.header ~= "headerless" then store.header = defaults.header end
+if store.background ~= "native" and store.background ~= "transparent" then store.background = defaults.background end
 local headerSetting
 local events = CreateFrame("Frame")
 local windows = {}
@@ -83,14 +85,15 @@ local function HeaderMode(window)
 end
 
 local function Skin(window)
-    if windows[window] then return windows[window]() end
+    -- SetupSessionWindow also runs when Blizzard reuses a hidden window.
+    if windows[window] then return end
 
     local container, header = window.MinimizeContainer, window.Header
     local source = container.SourceWindow
     local nativeHeight = header:GetHeight()
     local panel, spells = FlatPanel(container, header), FlatPanel(source)
     local mode, background, showHandle
-    local hookedRows = {}
+    local hookedRows = setmetatable({}, {__mode = "k"})
 
     -- The session window outlives recycled rows and owns the context menu.
     local function MouseDown(_, button)
@@ -204,7 +207,6 @@ end
 
 local function RefreshAll()
     for _, refresh in pairs(windows) do refresh() end
-    if UI.initialized.DamageMeter then ShowGrip(DamageMeter.EditModeResizeButton) end
 end
 
 UI.settings.DamageMeter = function(category)
@@ -214,6 +216,9 @@ UI.settings.DamageMeter = function(category)
             kind, name, defaults[key], function() return store[key] end, function(value)
                 store[key] = value
                 RefreshAll()
+                if key == "showHandle" and UI.initialized.DamageMeter then
+                    ShowGrip(DamageMeter.EditModeResizeButton)
+                end
             end)
         if options then
             Settings.CreateDropdown(category, setting, function()
@@ -234,7 +239,7 @@ UI.settings.DamageMeter = function(category)
 end
 
 local function Install()
-    if not DamageMeter or UI.initialized.DamageMeter then return end
+    assert(DamageMeter, "Blizzard_DamageMeter unavailable")
     DamageMeter:ForEachSessionWindow(Skin)
     hooksecurefunc(DamageMeter, "SetupSessionWindow", function(owner, index)
         Skin(owner:GetSessionWindow(index))
@@ -244,13 +249,10 @@ local function Install()
     EventRegistry:RegisterCallback("EditMode.Enter", RefreshAll, events)
     EventRegistry:RegisterCallback("EditMode.Exit", RefreshAll, events)
     UI.initialized.DamageMeter = true
-    events:UnregisterAllEvents()
 end
 
-events:SetScript("OnEvent", function(_, event, name)
-    if event == "PLAYER_LOGIN" or name == "Blizzard_DamageMeter" then
-        UI.Try("DamageMeter", "installation", Install)
-    end
-end)
-events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
+events:SetScript("OnEvent", function(self, event)
+    self:UnregisterEvent(event)
+    UI.Try("DamageMeter", "installation", Install)
+end)
