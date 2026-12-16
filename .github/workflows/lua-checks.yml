@@ -1,5 +1,6 @@
 name: Lua checks
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches:
@@ -21,3 +22,26 @@ jobs:
           name: NativeUI
           path: dist/NativeUI-*.zip
           if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: lua
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Attach the checked ZIP to the matching draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name NativeUI
+          set -- NativeUI-*.zip
+          test "$#" -eq 1
+          zip=$1
+          version=${zip#NativeUI-}
+          tag=v${version%.zip}
+          target=$(gh release view "$tag" --json isDraft,targetCommitish --jq 'select(.isDraft) | .targetCommitish')
+          test "$target" = "$GITHUB_SHA"
+          gh release upload "$tag" "$zip"

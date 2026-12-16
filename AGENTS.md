@@ -47,3 +47,8 @@ Only the running Forever client establishes acceptance. Follow the README
 checklist for fresh and upgraded installs. Record the client build, layout,
 module selection, first error, reproduction steps and `/nativeui status`.
 Keep the GitHub release in draft until the owner confirms live validation.
+
+For a draft upload, create a GitHub draft named with the version tag
+(e.g. `v3.0.0`) targeting the full main commit SHA. Run **Lua checks**
+manually on main. The upload job accepts only a matching draft and leaves
+existing assets intact. Publication is a separate owner decision.
