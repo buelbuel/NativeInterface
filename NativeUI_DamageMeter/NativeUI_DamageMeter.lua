@@ -1,165 +1,256 @@
 local UI = NativeUI
 local store = UI.Register("DamageMeter")
 if not store then return end
--- Skin the original Blizzard damage meter. No combat data collection.
+
+local defaults = { header = "transparent", background = "flat", showHandle = true, editHeader = true }
+for key, value in pairs(defaults) do
+    if store[key] == nil then store[key] = value end
+end
+
+local headers = { {"native", "Native"}, {"transparent", "Transparent"}, {"headerless", "Headerless"} }
+local backgrounds = { {"native", "Native"}, {"flat", "Flat"}, {"transparent", "Transparent"} }
+local headerSetting
 local events = CreateFrame("Frame")
-local skinned = setmetatable({}, { __mode = "k" })
-local skinnedEntry = setmetatable({}, { __mode = "k" })
-local ownerHooked = false
+local windows = {}
 
-local PixelSnap = UI.Smooth
-
-local function StrokeH(parent, relative, point, y, r, g, b, a)
-    local t = UI.Edge(parent, "ARTWORK", 1)
-    t:SetColorTexture(r, g, b, a or 0.9)
-    t:SetPoint(point .. "LEFT", relative, point .. "LEFT", 0, y)
-    t:SetPoint(point .. "RIGHT", relative, point .. "RIGHT", 0, y)
-    t:SetHeight(1)
-    return t
+local function AddDropdown(root, title, dropdown)
+    -- SetupMenu replaces the generator when the window's state changes.
+    local submenu = root:CreateButton(title)
+    Menu.PopulateDescription(dropdown.menuGenerator, dropdown, submenu)
+    return submenu
 end
 
-local function StrokeV(parent, relative, point, x, r, g, b, a)
-    local t = UI.Edge(parent, "ARTWORK", 1)
-    t:SetColorTexture(r, g, b, a or 0.9)
-    t:SetPoint("TOP" .. point, relative, "TOP" .. point, x, 0)
-    t:SetPoint("BOTTOM" .. point, relative, "BOTTOM" .. point, x, 0)
-    t:SetWidth(1)
-    return t
-end
-
-local function TameResizeButton(button, source)
-    if not button then return end
-    local left = source and not source:IsRightSide()
-    local corner = left and "BOTTOMLEFT" or "BOTTOMRIGHT"
-    local x = source and (left and 3 or -3) or -11
-    -- Keep native hit area, drag scripts, and anchor. Only shrink the art.
-    for _, getter in ipairs({ "GetNormalTexture", "GetHighlightTexture", "GetPushedTexture" }) do
-        local tex = button[getter] and button[getter](button)
-        if tex then
-            tex:ClearAllPoints()
-            tex:SetPoint(corner, button, corner, x, source and 3 or 10)
-            tex:SetSize(14, 14)
-            tex:SetVertexColor(0.82, 0.68, 0.46)
+local function GenerateMenu(window, root)
+    AddDropdown(root, "Meter type", window.DamageMeterTypeDropdown)
+    AddDropdown(root, "Session", window.SessionDropdown)
+    local actions = AddDropdown(root, "Window", window.SettingsDropdown)
+    for _, action in actions:EnumerateElementDescriptions() do
+        if MenuUtil.GetElementText(action) == DAMAGE_METER_OPEN_EDIT_MODE then
+            action:SetEnabled(function() return not InCombatLockdown() end)
         end
+    end
+
+    root:CreateButton(window:IsMinimized() and "Expand" or "Minimize", function()
+        window:GetDamageMeterOwner():SetSessionWindowMinimized(window, not window:IsMinimized())
+    end)
+    root:CreateDivider()
+    local modes = root:CreateButton("NativeUI header")
+    local function Selected(value) return store.header == value end
+    local function Select(value) headerSetting:SetValue(value) end
+    for _, option in ipairs(headers) do
+        modes:CreateRadio(option[2], Selected, Select, option[1])
     end
 end
 
-local Shadow = UI.Shadow
-
-local function AlignEntry(entry)
-    -- All four native styles use this same RIGHT anchor with a 25-unit
-    -- gutter. Leave the other anchors (especially Thin's text row) intact.
-    local bar = entry.StatusBar
-    bar.Name:SetPoint("RIGHT", bar.Value, "LEFT", -8, 0)
+local function FlatPanel(container, header)
+    local panel = container:CreateTexture(nil, "BACKGROUND")
+    if header then
+        panel:SetPoint("TOPLEFT", header, "BOTTOMLEFT")
+        panel:SetPoint("BOTTOMRIGHT", container)
+    else
+        panel:SetAllPoints(container.Background)
+    end
+    panel:SetColorTexture(0.045, 0.045, 0.045, 1)
+    return panel
 end
 
-local function SkinEntry(entry)
-    local bar = entry and entry.StatusBar
-    if not bar or skinnedEntry[entry] then return end
-    skinnedEntry[entry] = true
-    Shadow(bar.Name)
-    Shadow(bar.Value)
-    PixelSnap(bar:GetStatusBarTexture())
-    PixelSnap(bar.Background)
-    -- Darken the value end without replacing class tint or the native
-    -- Bordered/Thin artwork. Keep the gradient below the OVERLAY text.
-    local shade = PixelSnap(bar:CreateTexture(nil, "ARTWORK", nil, 2))
-    shade:SetTexture(UI.white)
-    shade:SetGradient("HORIZONTAL", CreateColor(0,0,0,0), CreateColor(0,0,0,0.36))
-    shade:SetAllPoints(bar)
-    AlignEntry(entry)
-    hooksecurefunc(entry, "UpdateStyle", AlignEntry)
+-- Leave the button, its 60x60 hit area, animations and drag scripts alone.
+local function SizeGrip(button, source)
+    local left = source and not source:IsRightSide()
+    local corner = left and "BOTTOMLEFT" or "BOTTOMRIGHT"
+    local x = source and (left and 3 or -3) or -12
+    for _, art in ipairs({button:GetNormalTexture(), button:GetHighlightTexture(), button:GetPushedTexture()}) do
+        art:ClearAllPoints()
+        art:SetPoint(corner, button, corner, x, source and 3 or 12)
+        art:SetSize(14, 14)
+    end
 end
 
-local function SkinSourceWindow(sourceWindow)
-    if not sourceWindow or skinned[sourceWindow] then return end
-    local bg = sourceWindow.Background
-    if not bg then return end
-    skinned[sourceWindow] = true
+local function ShowGrip(button)
+    local alpha = store.showHandle and 1 or 0
+    button:GetNormalTexture():SetAlpha(alpha)
+    button:GetHighlightTexture():SetAlpha(alpha)
+    button:GetPushedTexture():SetAlpha(alpha)
+end
 
-    bg:SetColorTexture(0.055, 0.048, 0.038, 0.94)
-    StrokeH(sourceWindow, bg, "TOP", 0, 0.53, 0.38, 0.20)
-    StrokeH(sourceWindow, bg, "BOTTOM", 0, 0.34, 0.24, 0.12)
-    StrokeV(sourceWindow, bg, "LEFT", 0, 0.34, 0.24, 0.12)
-    StrokeV(sourceWindow, bg, "RIGHT", 0, 0.34, 0.24, 0.12)
-    TameResizeButton(sourceWindow.ResizeButton, sourceWindow)
-    hooksecurefunc(sourceWindow, "AnchorToSessionWindow", function(self)
-        TameResizeButton(self.ResizeButton, self)
-    end)
-
-    -- The source window initializes spell rows directly in the scroll view.
-    -- Scrolling can acquire new rows without ever calling Refresh.
-    local scrollBox = sourceWindow.ScrollBox
-    scrollBox:ForEachFrame(SkinEntry)
-    ScrollUtil.AddAcquiredFrameCallback(scrollBox, function(_, entry)
-        SkinEntry(entry)
-    end)
+local function HeaderMode(window)
+    -- A collapsed meter has no rows. A click-through one still has a working cog.
+    if store.editHeader and EditModeManagerFrame:IsEditModeActive() then return "native" end
+    if store.header == "headerless" and (window:IsMinimized() or window:IsNonInteractive()) then
+        return "native"
+    end
+    return store.header
 end
 
 local function Skin(window)
-    if not window or skinned[window] or not window.Header then return end
-    local container = window.MinimizeContainer
-    local body = container and container.Background
-    if not body then return end
-    skinned[window] = true
+    if windows[window] then return windows[window]() end
 
-    -- FrameXML anchors the scroll box to Header's bottom edge. Keep native
-    -- controls intact while reclaiming header height and removing panel chrome.
-    local header = window.Header
-    header:SetHeight(28)
-    Shadow(window.SessionTimer)
-    Shadow(window.SessionDropdown.SessionName)
-    Shadow(window.DamageMeterTypeDropdown.TypeName)
-    StrokeH(window, header, "BOTTOM", 0, 0.72, 0.52, 0.26, 0.75)
-    body:SetColorTexture(0.055, 0.048, 0.038, 1)
-    body:ClearAllPoints()
-    body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, 0)
-    body:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", 0, 0)
+    local container, header = window.MinimizeContainer, window.Header
+    local source = container.SourceWindow
+    local nativeHeight = header:GetHeight()
+    local panel, spells = FlatPanel(container, header), FlatPanel(source)
+    local mode, background, showHandle
+    local hookedRows = {}
 
-    -- Put body frame edges on MinimizeContainer so minimizing collapses cleanly.
-    local edges = {
-        StrokeH(container, body, "BOTTOM", 0, 0.34, 0.24, 0.12),
-        StrokeV(container, body, "LEFT", 0, 0.34, 0.24, 0.12),
-        StrokeV(container, body, "RIGHT", 0, 0.34, 0.24, 0.12),
-    }
-    local function SyncEdges()
-        local alpha = body:GetAlpha()
-        for _, edge in ipairs(edges) do edge:SetAlpha(alpha) end
+    -- The session window outlives recycled rows and owns the context menu.
+    local function MouseDown(_, button)
+        if button == "RightButton" and store.header == "headerless" and not window:IsNonInteractive()
+            and (mode == "headerless" or window:IsMinimized()) then
+            MenuUtil.CreateContextMenu(window, GenerateMenu)
+        end
     end
-    SyncEdges()
-    hooksecurefunc(window, "UpdateBackground", SyncEdges)
 
-    TameResizeButton(container.ResizeButton)
-    SkinEntry(container.LocalPlayerEntry)
-    if type(window.ForEachEntryFrame) == "function" then
-        window:ForEachEntryFrame(SkinEntry)
+    -- SetupEntry registers both mouse buttons on acquisition. InitEntry then
+    -- replaces OnClick on every bind. Keep that script native so left clicks
+    -- (including Shift) can open a breakdown with restricted combat data.
+    local function Bind(entry)
+        if not hookedRows[entry] then
+            entry:HookScript("OnMouseDown", MouseDown)
+            hookedRows[entry] = true
+        end
+        entry:RegisterForClicks("LeftButtonDown")
     end
-    if type(window.SetupEntry) == "function" then
-        hooksecurefunc(window, "SetupEntry", function(_, entry)
-            SkinEntry(entry)
-        end)
+
+    local function ApplyHeader(nextMode)
+        local wasHeaderless = mode == "headerless"
+        mode = nextMode
+        local visible = mode ~= "headerless"
+        local compact = mode == "transparent"
+        -- Both native scroll-bar layouts anchor to Header.BOTTOMLEFT, with a
+        -- two-unit inset. Keep a positive extent so the atlas cannot size it.
+        header:SetHeight(visible and (compact and 28 or nativeHeight) or 1)
+        header:SetShown(mode == "native")
+        window.MinimizeButton:SetShown(visible)
+        window.SettingsDropdown:SetShown(visible)
+        window.SessionDropdown:SetShown(visible)
+        window.DamageMeterTypeDropdown:SetShown(visible)
+        window.SessionTimer:SetShown(visible)
+        -- These two anchors carry the entire control strip in Forever.
+        window.MinimizeButton:SetPoint("TOPRIGHT", header, "TOPRIGHT", -3, compact and -3 or -5)
+        window.SessionTimer:SetPoint("TOPLEFT", header, "TOPLEFT", 1, compact and -7 or -9)
+        if compact then
+            container.Background:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, 0)
+        else
+            container.Background:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
+        end
+
+        if not visible then
+            window:ForEachEntryFrame(Bind)
+            Bind(container.LocalPlayerEntry)
+        elseif wasHeaderless then
+            for entry in pairs(hookedRows) do
+                entry:RegisterForClicks("LeftButtonDown", "RightButtonDown")
+            end
+        end
     end
-    SkinSourceWindow(container.SourceWindow)
+
+    local function Opacity()
+        local alpha = window:GetBackgroundAlpha()
+        panel:SetAlpha(alpha)
+        spells:SetAlpha(alpha)
+    end
+
+    local function Refresh()
+        local nextMode = HeaderMode(window)
+        if nextMode ~= mode then ApplyHeader(nextMode) end
+        if store.background ~= background then
+            background = store.background
+            container.Background:SetShown(background == "native")
+            source.Background:SetShown(background == "native")
+            panel:SetShown(background == "flat")
+            spells:SetShown(background == "flat")
+            Opacity()
+        end
+        if showHandle ~= store.showHandle then
+            showHandle = store.showHandle
+            ShowGrip(container.ResizeButton)
+            ShowGrip(source.ResizeButton)
+        end
+    end
+
+    SizeGrip(container.ResizeButton)
+    local right = source:IsRightSide()
+    SizeGrip(source.ResizeButton, source)
+    hooksecurefunc(source, "AnchorToSessionWindow", function()
+        if right ~= source:IsRightSide() then
+            right = source:IsRightSide()
+            SizeGrip(source.ResizeButton, source)
+        end
+    end)
+    hooksecurefunc(window, "UpdateBackground", Opacity)
+    hooksecurefunc(window, "SetupEntry", function(_, entry)
+        if mode == "headerless" then Bind(entry) end
+    end)
+    hooksecurefunc(window, "SetMinimized", Refresh)
+    hooksecurefunc(window, "SetNonInteractive", function()
+        -- ForEachEntryFrame excludes the pinned player.
+        container.LocalPlayerEntry:EnableMouse(not window:IsNonInteractive())
+        Refresh()
+    end)
+    -- The ScrollBox handles the wheel. Leave empty-space drags on the window.
+    window:HookScript("OnMouseDown", MouseDown)
+    if container.ScrollBox:IsMouseClickEnabled() then
+        container.ScrollBox:HookScript("OnMouseDown", MouseDown)
+    end
+    container.ResizeButton:HookScript("OnMouseDown", MouseDown)
+    if window:IsNonInteractive() then
+        window:EnableMouse(false)
+        container.ResizeButton:EnableMouse(false)
+        container.LocalPlayerEntry:EnableMouse(false)
+    end
+    windows[window] = Refresh
+    Refresh()
+end
+
+local function RefreshAll()
+    for _, refresh in pairs(windows) do refresh() end
+    if UI.initialized.DamageMeter then ShowGrip(DamageMeter.EditModeResizeButton) end
+end
+
+UI.settings.DamageMeter = function(category)
+    local function Control(key, name, tooltip, options)
+        local kind = options and Settings.VarType.String or Settings.VarType.Boolean
+        local setting = Settings.RegisterProxySetting(category, "NativeUI_DamageMeter_" .. key,
+            kind, name, defaults[key], function() return store[key] end, function(value)
+                store[key] = value
+                RefreshAll()
+            end)
+        if options then
+            Settings.CreateDropdown(category, setting, function()
+                local choices = Settings.CreateControlTextContainer()
+                for _, option in ipairs(options) do choices:Add(option[1], option[2]) end
+                return choices:GetData()
+            end, tooltip)
+        else
+            Settings.CreateCheckbox(category, setting, tooltip)
+        end
+        return setting
+    end
+    headerSetting = Control("header", "Header",
+        "Headerless meters use right-click for menus. Minimized and noninteractive meters keep controls.", headers)
+    Control("background", "Background", "Applies to meter and breakdown panels. Bar tracks stay visible.", backgrounds)
+    Control("showHandle", "Show resize handle", "Hiding the artwork keeps the native resize area active.")
+    Control("editHeader", "Restore native header in Edit Mode", "Temporarily show Blizzard's full header while editing.")
 end
 
 local function Install()
-    local owner = DamageMeter
-    if not owner then return end
-    if not ownerHooked and type(owner.SetupSessionWindow) == "function" then
-        ownerHooked = true
-        hooksecurefunc(owner, "SetupSessionWindow", function(self, index)
-            if self.GetSessionWindow then Skin(self:GetSessionWindow(index)) end
-        end)
-    end
-    if type(owner.ForEachSessionWindow) == "function" then
-        owner:ForEachSessionWindow(Skin)
-    end
-    UI.initialized.DamageMeter = ownerHooked
+    if not DamageMeter or UI.initialized.DamageMeter then return end
+    DamageMeter:ForEachSessionWindow(Skin)
+    hooksecurefunc(DamageMeter, "SetupSessionWindow", function(owner, index)
+        Skin(owner:GetSessionWindow(index))
+    end)
+    SizeGrip(DamageMeter.EditModeResizeButton)
+    ShowGrip(DamageMeter.EditModeResizeButton)
+    EventRegistry:RegisterCallback("EditMode.Enter", RefreshAll, events)
+    EventRegistry:RegisterCallback("EditMode.Exit", RefreshAll, events)
+    UI.initialized.DamageMeter = true
+    events:UnregisterAllEvents()
 end
 
 events:SetScript("OnEvent", function(_, event, name)
-    if event ~= "ADDON_LOADED" or name == "Blizzard_DamageMeter" then UI.Try("DamageMeter", "installation", Install) end
+    if event == "PLAYER_LOGIN" or name == "Blizzard_DamageMeter" then
+        UI.Try("DamageMeter", "installation", Install)
+    end
 end)
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
-events:RegisterEvent("PLAYER_ENTERING_WORLD")

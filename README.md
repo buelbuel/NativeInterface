@@ -17,8 +17,22 @@ Checkboxes control the next load for this character. Reload to apply.
 | --- | --- |
 | [Minimap](NativeUI_Minimap/README.txt) | Hide the compartment in NativeUI > Minimap. Move and scale in Edit Mode. |
 | [Unit Frames](NativeUI_UnitFrames/README.txt) | Drag Blizzard’s Edit Mode handles. Customize appearance in the attached NativeUI sections. |
-| [Damage Meter](NativeUI_DamageMeter/README.txt) | Use Blizzard's native meter and Edit Mode settings. |
+| [Damage Meter](NativeUI_DamageMeter/README.txt) | Choose header, background and resize artwork in NativeUI > Damage Meter. Right-click a headerless meter for controls. |
 | [Swing Timer](NativeUI_SwingTimer/README.txt) | Choose a presentation in NativeUI > Swing Timer. Move and size the shared group in Edit Mode. |
+
+## Compact damage meter
+
+Enable Blizzard’s damage meter. Under **Settings > AddOns > NativeUI >
+Damage Meter**, the defaults are a transparent header, flat dark background,
+visible compact grip and the native header during Edit Mode. For just the
+bars, select **Headerless** and **Transparent** background and turn off
+**Show resize handle**. The drag area remains available.
+
+Right-click a row or empty meter space for meter types, sessions, window
+actions and header selection. Left-click opens a breakdown. Shift-left-click
+pins it. Minimized and noninteractive meters temporarily regain native
+controls for expansion and the settings cog. Appearance choices apply to
+all windows immediately. Blizzard still owns layouts and combat data.
 
 ## Unit frame placement in 2.1.0
 
@@ -121,9 +135,15 @@ art for slim lanes. Keep the existing square map border.
   the restriction propagates to children and anchored objects. Keep the
   container anchored to the unit frame. Blizzard_CustomAuraContainer.xml
   enables native samples from Blizzard_FrameXMLUtil/EditModeAuraDataProvider.lua.
-* Blizzard_DamageMeter entry, session and source templates and mixins.
-  Keep native data, row styles, sizing, opacity controls and mouse handlers.
-  No combat log parser or independent session state.
+* Damage Meter reviewed against [Forever 28a0b34](https://github.com/Gethe/wow-ui-source/tree/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns).
+  See Blizzard_DamageMeter/DamageMeter.lua, DamageMeterSessionWindow,
+  DamageMeterEntry and DamageMeterSourceWindow Lua/XML. Both scroll layouts
+  follow Header’s bottom edge. SetupEntry registers click buttons while
+  InitEntry replaces OnClick. Headerless mode leaves that callback intact.
+  Blizzard_Menu/DropdownButton.lua, Menu.lua and MenuUtil.lua supply the
+  dropdown generators and context menu. See also Blizzard_EditMode/Shared,
+  Blizzard_Settings_Shared and the generated DamageMeter and SimpleButton
+  API documentation.
 
 The unchanged library snapshots are pinned by Git tree in this repository.
 oUF is `f605aa90c22d82d1aeee5b0617dadc3bdb321b12`. LibEditMode v20 is
@@ -192,8 +212,16 @@ artifact. Unpack GitHub's artifact wrapper to get the installable ZIP.
       simultaneous indicators, incoming heals and shields. Change targets,
       pets and vehicles in combat. Check restricted values, blocked actions
       and taint logs. Disable the add-on and reload to verify restoration.
-- [ ] Exercise all meter styles, opacity, text scale, minimization, scrolling,
-      tooltips, sessions and breakdowns. Resize from both sides.
+- [ ] Cycle meter headers and backgrounds on primary and reused secondary
+      windows. Check top spacing, unchanged dimensions, native tracks, bar
+      styles, text scale and opacity. Check saved choices after reload.
+- [ ] In Headerless, right-click blank space, recycled rows and the pinned
+      player during combat. Check type, session and window actions. Verify
+      left and Shift-left breakdowns, scrolling, tooltips and native right
+      clicks after switching back. Check for blocked actions and Lua errors.
+- [ ] Recover minimized and noninteractive meters, including after reload.
+      Enter and exit Edit Mode with restoration on and off. Resize with
+      the grip shown and hidden, including breakdowns on either side.
 - [ ] Verify map controls, shading without a ring, corner pings, launcher
       placement and compartment visibility with OpenMap, Follow The Arrow and
       LibDBIcon. Test each add-on alone and the suite together.
