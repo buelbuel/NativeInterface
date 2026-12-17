@@ -1,11 +1,10 @@
 ## Interface: 16001
 ## Title: NativeUI
 ## Notes: Shared settings and module management for NativeUI.
-## Author: buelbuel
+## Author: masHugac
 ## Version: 3.0.0
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 ## Group: NativeUI
 ## SavedVariables: NativeUIDB
-Migration.lua
 Core.lua
 Settings.lua

@@ -137,7 +137,7 @@ local function Snap(frame)
     directions[frame] = state
 end
 
--- Only conventional addon-owned legacy launchers with a centre anchor qualify.
+-- Only conventional addon-owned launchers with a centre anchor qualify.
 -- Do not infer identity from size or a drag handler alone.
 local function LauncherStem(frame)
     local cached = stemCache[frame]
@@ -157,7 +157,7 @@ local function LauncherStem(frame)
     return stem
 end
 
-local function LegacyLauncher(frame, parent)
+local function IsAddonLauncher(frame, parent)
     local stem = LauncherStem(frame)
     if not stem or (frame.IsProtected and frame:IsProtected()) then return false end
     if not C_AddOns.IsAddOnLoaded(stem) then return false end
@@ -193,7 +193,7 @@ end
 local function ScanChildren(parent, ...)
     for i = 1, select("#", ...) do
         local frame = select(i, ...)
-        if not hooked[frame] and LegacyLauncher(frame, parent) then Track(frame) end
+        if not hooked[frame] and IsAddonLauncher(frame, parent) then Track(frame) end
     end
 end
 
@@ -339,7 +339,7 @@ events:SetScript("OnEvent", function(self, event)
         self:UnregisterEvent(event)
         UI.Try("Minimap", "login", Install)
     elseif event == "ADDON_LOADED" then
-        -- A load-on-demand addon may have added a legacy launcher.
+        -- A load-on-demand addon may have added a launcher.
         ScheduleWork(true)
     elseif event == "PLAYER_ENTERING_WORLD" then
         ScheduleWork(true, true, true)

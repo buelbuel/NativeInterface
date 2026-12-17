@@ -27,9 +27,6 @@ local function Profile(name)
     local p = layouts[name]
     if type(p) ~= "table" then
         p = {}
-        -- Early standalone versions stored these two choices globally.
-        if Valid("layout", db.layout) then p.layout = db.layout end
-        if Valid("style", db.style) then p.style = db.style end
         layouts[name] = p
     end
     for key, value in pairs(defaults) do
@@ -347,7 +344,7 @@ Controls()
 UI.settings.SwingTimer = function(category)
     for _, setting in ipairs(settings) do
         if setting.values then
-            local proxy = Settings.RegisterProxySetting(category, "NativeSwingTimer_"..setting.key,
+            local proxy = Settings.RegisterProxySetting(category, "NativeUI_SwingTimer_"..setting.key,
                 Settings.VarType.String, setting.name, setting.default, function() return setting.get(active) end,
                 function(value) setting.set(active,value) end)
             Settings.CreateDropdown(category, proxy, function()
@@ -363,7 +360,7 @@ local function InstallFrames()
     assert(SwingTimerMainHandFrame and SwingTimerOffHandFrame and SwingTimerRangedFrame,
         "Blizzard_SwingTimer frames unavailable")
     for _, f in ipairs({SwingTimerMainHandFrame, SwingTimerOffHandFrame, SwingTimerRangedFrame}) do CheckAnchor(f) end
-    group = CreateFrame("Frame", "NativeSwingTimerGroup", UIParent)
+    group = CreateFrame("Frame", nil, UIParent)
     group:SetRolesets("swingTimers")
     group:EnableMouse(false)
     group:Hide()

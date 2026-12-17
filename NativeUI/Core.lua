@@ -1,8 +1,11 @@
-local _, ns = ...
 local UI = {modules={}, settings={}, initialized={}, failures={}}
 NativeUI = UI
 UI.version = C_AddOns.GetAddOnMetadata("NativeUI", "Version")
-UI.catalog = ns.catalog
+UI.catalog = {
+    {key="Minimap", title="Minimap"},
+    {key="DamageMeter", title="Damage Meter"},
+    {key="SwingTimer", title="Swing Timer"},
+}
 
 -- Report at the original stack, and retain the error for /nativeui status.
 function UI.Try(key, stage, run)
@@ -18,19 +21,15 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, name)
     if name == "NativeUI" then
-        NativeUIDB = ns.Upgrade(NativeUIDB)
+        if type(NativeUIDB) ~= "table" then NativeUIDB = {} end
+        if type(NativeUIDB.modules) ~= "table" then NativeUIDB.modules = {} end
         self:UnregisterEvent(event)
     end
 end)
 
--- Only catalogued modules can start, even if an old folder was left installed.
 function UI.Register(key)
     for _, module in ipairs(UI.catalog) do
         if key == module.key then
-            if C_AddOns.IsAddOnLoaded(module.old) then
-                module.conflict = true
-                return
-            end
             if UI.modules[key] then return end
             local store = NativeUIDB.modules
             if type(store[key]) ~= "table" then store[key] = {} end
@@ -64,7 +63,6 @@ SlashCmdList.NATIVEUI = function()
         print(module.title, "installed", installed, "enabled", enabled, "loaded", loaded,
             "initialized", UI.initialized[key] or false)
         if installed and C_AddOns.DoesAddOnHaveLoadError(name) then print(name, "load error") end
-        if module.conflict then print("Legacy conflict", module.old) end
         if UI.failures[key] then print(UI.failures[key]) end
     end
 end

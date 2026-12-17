@@ -1,55 +1,22 @@
-NativeUI 3.0.0 for WoW Forever (16001)
+NativeUI 3.0.0 for WoW Forever
+Author: masHugac
 
-Installation
-1. Exit WoW completely. Back up Interface/AddOns and WTF before upgrading.
-2. If upgrading, follow the folder cleanup below before extracting.
-3. Extract NativeUI-3.0.0.zip into _forever_/Interface/AddOns. Use the
-   installation ZIP attached to the release. GitHub's source archives
-   include an extra directory and development files.
-4. Check for these four sibling folders, each with a matching .toc file.
+1. Exit WoW. If upgrading, move old NativeUI addon folders out of
+   Interface/AddOns. This includes NativeUI_UnitFrames and any
+   obsolete standalone folders named NativeSquareMinimap,
+   NativeCleanDamageMeter, NativeSwingTimer or NativeUnitFrames.
+   Leave WTF and SavedVariables untouched.
+
+2. Extract NativeUI-3.0.0.zip into _forever_/Interface/AddOns so these
+   four folders sit side by side.
 
    NativeUI
    NativeUI_Minimap
    NativeUI_DamageMeter
    NativeUI_SwingTimer
 
-5. Keep NativeUI enabled. Choose optional modules in Blizzard's AddOns
-   list. Enable Blizzard's own damage meter or swing timer to use those
-   modules. In Settings > AddOns > NativeUI, changing module enablement
-   requires Reload UI outside combat. Check /nativeui status after login.
+3. Enable NativeUI and your preferred modules in Blizzard's AddOns list.
 
-Upgrading from NativeUI 2.x
-Move the old copies of the four folders above outside AddOns and install
-fresh copies together. Also move NativeUI_UnitFrames outside AddOns.
-That discontinued folder can still load its bundled library if left in
-place. The new core declines its registration. An overlay install cannot
-remove it or the previous copy of LibEditMode from the old core folder.
-
-Leave WTF and NativeUI.lua intact. No importer is needed. Earlier settings
-for the three remaining modules are reused. Retired preferences already
-stored in NativeUIDB are ignored. Blizzard still owns Edit Mode layouts.
-
-Older standalone addons
-If present, also move these obsolete folders outside AddOns before launch.
-
-   NativeSquareMinimap
-   NativeCleanDamageMeter
-   NativeSwingTimer
-   NativeUnitFrames
-
-Leave their SavedVariables files alone. WoW loads saved data by addon
-folder name. If you have never used the suite and want your standalone
-Minimap and Swing Timer preferences, download scripts/migrate.py from the
-repository. Before the first login, run it with Python 3 on your own
-account's SavedVariables folder. For example, from the script's directory
-on Windows, run
-
-   py -3 migrate.py "C:\Games\World of Warcraft\_forever_\WTF\Account\ACCOUNT\SavedVariables"
-
-On macOS or Linux use python3 in place of py -3 and your local path.
-Repeat per account. The script creates NativeUI.lua only when absent and
-leaves original files intact. If NativeUI.lua already exists, keep it and
-skip the import. Blizzard retains its own meter settings.
-
-To roll back, exit WoW, move the four new folders outside AddOns and
-restore your backups. Keep backups until you have checked all characters.
+4. Configure appearance in Settings > AddOns > NativeUI. Use Edit Mode
+   for positioning and sizing. Turn on Blizzard's damage meter or swing
+   timer if you use the corresponding module.

@@ -1,10 +1,9 @@
 ## Interface: 16001
 ## Title: Damage Meter
 ## Notes: Compact styling for the native damage meter.
-## Author: buelbuel
+## Author: masHugac
 ## Version: 3.0.0
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 ## Group: NativeUI
 ## Dependencies: NativeUI
-## OptionalDeps: NativeCleanDamageMeter
 NativeUI_DamageMeter.lua

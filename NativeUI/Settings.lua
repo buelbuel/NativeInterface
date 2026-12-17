@@ -30,13 +30,10 @@ local function Module(root, overview, category, layout, module, guid)
         C_AddOns.SaveAddOns()
     end
     local state = UI.modules[key] and "loaded" or "not loaded"
-    if module.conflict then state = "legacy copy active" end
     local setting = Settings.RegisterProxySetting(root, "NativeUI_Enable_"..key,
         Settings.VarType.Boolean, module.title.." ("..state..")", true, Enabled, Set)
     Settings.CreateCheckbox(root, setting, "Checked means enabled for this character after reload.")
-    if module.conflict then
-        Header(layout, "Remove "..module.old.." and reload.")
-    elseif not UI.modules[key] then
+    if not UI.modules[key] then
         Header(layout, "Enable in NativeUI and reload.")
     else
         UI.settings[key](category)
