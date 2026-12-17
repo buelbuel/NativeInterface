@@ -7,7 +7,7 @@ A lightweight addon suite for WoW Forever by **masHugac**. Enable **NativeUI** a
 | Minimap | A square map with Blizzard border artwork, quest shading and native controls. |
 | Damage Meter | Compact headers, backgrounds and resize grips for Blizzard’s damage meter. Right-click a headerless meter for controls. |
 | Swing Timer | Separate bars, a combined stack or a single track, driven by Blizzard’s swing timers. |
-| Action Bars (preview) | Compact or borderless native buttons, text and optional visual cues. |
+| Action Bars (preview) | Compact, square or borderless native buttons, text and optional visual cues. |
 
 **Upgrading from a development version?** Replace the existing addon folders rather than extracting over them. Remove `NativeUI_UnitFrames` and any obsolete standalone addon folders. Leave your saved variables in place.
 
@@ -17,7 +17,7 @@ Use **Settings → AddOns → NativeUI** to choose modules and adjust appearance
 
 Swing Timer appearance is shared across layouts and configured on its NativeUI settings page. Use **Edit Mode** to move and resize the native elements. Combined swing presentations follow Main Hand. If it has no position yet, place Main Hand in Edit Mode.
 
-Action Bars styles the eight standard action bars only. Pet, stance, vehicle and special action buttons are unchanged. Configure appearance under NativeUI → Action Bars; changes made in combat apply after combat. Position, size, paging and keybindings remain Blizzard's. The native Edit Mode Icon Padding slider supports 0–10 for the eight standard bars; spacing remains per bar and per native layout. This experimental module still needs live-client validation.
+Action Bars styles the eight standard action bars only. Pet, stance, vehicle and special action buttons are unchanged. Configure appearance under NativeUI → Action Bars; changes made in combat apply after combat. Position, size, paging and keybindings remain Blizzard's. The native Edit Mode Icon Padding slider supports 0–10 for the eight standard bars; spacing remains per bar and per native layout. Square and Borderless remove the rounded native icon mask and fill the existing button; Square adds a thin outline. This experimental module still needs live-client validation.
 
 Run `/nativeui status` to check which modules loaded and see any startup errors.
 

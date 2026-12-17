@@ -12,7 +12,7 @@ local defaults = {
 for key, value in pairs(defaults) do
     if type(db[key]) ~= type(value) then db[key] = value end
 end
-if db.style ~= "native" and db.style ~= "borderless" then db.style = "compact" end
+if db.style ~= "native" and db.style ~= "borderless" and db.style ~= "square" then db.style = "compact" end
 if db.keys ~= "native" and db.keys ~= "hidden" then db.keys = "compact" end
 db.keyOpacity = math.max(0, math.min(1, db.keyOpacity))
 
@@ -22,6 +22,19 @@ local page, pageAlpha
 local function Known(value)
     return not issecretvalue(value)
 end
+
+-- Change the slider metadata before native layouts are initialized, when
+-- available. The grid's separate minimum is handled during installation.
+local function ExtendPadding()
+    local manager = EditModeSettingDisplayInfoManager
+    if not manager then return end
+    local display = manager:GetSystemSettingDisplayInfoMap(Enum.EditModeSystem.ActionBar)
+    local padding = display and display[Enum.EditModeActionBarSetting.IconPadding]
+    if not padding or padding.type ~= Enum.EditModeSettingDisplayType.Slider then return end
+    padding.minValue = 0
+    return true
+end
+ExtendPadding()
 
 local function Edge(button, point)
     local edge = UI.Smooth(button:CreateTexture(nil, "OVERLAY", nil, 1))
@@ -40,7 +53,7 @@ end
 
 local function PrepareArt(button, state)
     -- Only allocate these cosmetic regions when the options need them.
-    if db.style == "compact" and not state.edges then
+    if (db.style == "compact" or db.style == "square") and not state.edges then
         state.edges = {Edge(button,"TOP"), Edge(button,"BOTTOM"),
             Edge(button,"LEFT"), Edge(button,"RIGHT")}
     end
@@ -48,10 +61,42 @@ local function PrepareArt(button, state)
         local tint = button:CreateTexture(nil, "ARTWORK", nil, 1)
         tint:SetColorTexture(0.85, 0.05, 0.05, 0.28)
         tint:SetAllPoints(button.icon)
-        if button.IconMask then tint:AddMaskTexture(button.IconMask) end
+        if state.iconMasked and not state.full then tint:AddMaskTexture(button.IconMask) end
         tint:Hide()
         state.tint = tint
     end
+end
+
+-- A zero-gap grid is not a zero-gap image while Blizzard's rounded
+-- mask and inset artwork are still applied. Expand the existing icon
+-- to the existing button, without changing its hit box or container.
+local function ApplyShape(button, state)
+    local full = db.style == "square" or db.style == "borderless"
+    state.style = db.style
+    if full == state.full then return end
+    local icon, mask = button.icon, button.IconMask
+    if full then
+        if state.iconMasked then
+            icon:RemoveMaskTexture(mask)
+            if state.tint then state.tint:RemoveMaskTexture(mask) end
+        end
+        icon:ClearAllPoints()
+        icon:SetAllPoints(button)
+        -- Spell art itself often contains a baked-in decorative border.
+        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    else
+        icon:ClearAllPoints()
+        if state.iconWidth > 0 and state.iconHeight > 0 then
+            icon:SetSize(state.iconWidth, state.iconHeight)
+        end
+        for _, point in ipairs(state.iconPoints) do icon:SetPoint(unpack(point)) end
+        icon:SetTexCoord(unpack(state.iconCoords))
+        if state.iconMasked then
+            icon:AddMaskTexture(mask)
+            if state.tint then state.tint:AddMaskTexture(mask) end
+        end
+    end
+    state.full = full
 end
 
 local function ApplyArt(button, state)
@@ -59,10 +104,12 @@ local function ApplyArt(button, state)
     if not Known(occupied) then return end
     -- Keep native empty-slot art and all pressed, checked, highlight,
     -- equipped-item and spell FX textures.
-    button.NormalTexture:SetAlpha(occupied and db.style ~= "native" and 0 or state.normalAlpha)
+    button.NormalTexture:SetAlpha(occupied and state.style ~= "native" and 0 or state.normalAlpha)
+    button.SlotArt:SetAlpha(occupied and state.full and 0 or state.slotArtAlpha)
+    button.SlotBackground:SetAlpha(occupied and state.full and 0 or state.slotBackgroundAlpha)
     if state.edges then
         for _, edge in ipairs(state.edges) do
-            edge:SetShown(occupied and db.style == "compact")
+            edge:SetShown(occupied and (state.style == "compact" or state.style == "square"))
         end
     end
     if state.tint then
@@ -145,6 +192,7 @@ end
 local function ApplySettings()
     for button, state in pairs(buttons) do
         PrepareArt(button, state)
+        ApplyShape(button, state)
         ApplyArt(button, state)
         ApplyHotkey(button, state)
         ApplyText(button, state)
@@ -157,7 +205,18 @@ end
 local function Skin(button)
     if buttons[button] then return end
     local font, size, flags = button.HotKey:GetFont()
+    local icon = button.icon
+    local points = {}
+    for i = 1, icon:GetNumPoints() do points[i] = {icon:GetPoint(i)} end
+    local masked = false
+    for i = 1, icon:GetNumMaskTextures() do
+        if icon:GetMaskTexture(i) == button.IconMask then masked = true; break end
+    end
     local state = {
+        style = "native", full = false, iconMasked = masked,
+        iconPoints = points, iconWidth = icon:GetWidth(), iconHeight = icon:GetHeight(),
+        iconCoords = {icon:GetTexCoord()},
+        slotArtAlpha = button.SlotArt:GetAlpha(), slotBackgroundAlpha = button.SlotBackground:GetAlpha(),
         normalAlpha = button.NormalTexture:GetAlpha(),
         keyFont = font, keySize = size, keyFlags = flags,
         keyAlpha = button.HotKey:GetAlpha(), nameAlpha = button.Name:GetAlpha(),
@@ -191,13 +250,15 @@ local function Install()
         MultiBarRight, MultiBarLeft, MultiBar5, MultiBar6, MultiBar7}
     -- Extend the existing per-bar Edit Mode setting, not a second slider.
     -- Forever clamps both the slider and the actual grid spacing to 2.
-    local display = EditModeSettingDisplayInfoManager:GetSystemSettingDisplayInfoMap(Enum.EditModeSystem.ActionBar)
-    local padding = display[Enum.EditModeActionBarSetting.IconPadding]
-    assert(padding and padding.type == Enum.EditModeSettingDisplayType.Slider,
-        "Native action bar padding setting unavailable")
-    padding.minValue = 0
+    assert(ExtendPadding(), "Native action bar padding setting unavailable")
     for _, bar in ipairs(bars) do
         bar.minButtonPadding = 0
+        -- A layout loaded before the slider patch may have clamped the
+        -- displayed value. Preserve the actual saved native zero or one.
+        local raw = bar:GetSettingValue(Enum.EditModeActionBarSetting.IconPadding, true)
+        if bar:IsInitialized() and type(raw) == "number" and raw >= 0 and raw < 2 then
+            bar.buttonPadding = raw
+        end
         -- Native layout caching does not include minButtonPadding.
         if bar.buttonPadding < 2 then
             bar.oldGridSettings = nil
@@ -269,8 +330,8 @@ UI.settings.ActionBars = function(category)
             Settings.CreateCheckbox(category, setting, tooltip)
         end
     end
-    Control("style", "Button borders", "Only occupied buttons are skinned; native empty slots remain.",
-        {{"native","Native"},{"compact","Compact"},{"borderless","Borderless"}})
+    Control("style", "Button appearance", "Square and Borderless fill the whole button with unmasked square spell art. Square adds a thin outline. Native empty slots remain.",
+        {{"native","Native"},{"compact","Compact"},{"borderless","Borderless"},{"square","Square"}})
     Control("keys", "Keybind text", "Compact uses smaller keyboard labels; gamepad glyphs stay native.",
         {{"native","Native"},{"compact","Compact"},{"hidden","Hidden"}})
     Control("keyOpacity", "Keybind opacity", "Opacity of native keybind and range text.")
