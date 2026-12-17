@@ -6,6 +6,4 @@
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 ## Group: NativeUI
 ## Dependencies: NativeUI
-Libs\LibEditMode\namespaced.lua
-Libs\LibEditMode\embed.xml
 NativeUI_SwingTimer.lua
