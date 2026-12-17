@@ -35,6 +35,7 @@ local function GenerateMenu(window, root)
     root:CreateButton(window:IsMinimized() and "Expand" or "Minimize", function()
         window:GetDamageMeterOwner():SetSessionWindowMinimized(window, not window:IsMinimized())
     end)
+    if not headerSetting then return end
     root:CreateDivider()
     local modes = root:CreateButton("NativeUI header")
     local function Selected(value) return store.header == value end

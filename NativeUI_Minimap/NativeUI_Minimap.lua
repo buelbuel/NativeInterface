@@ -56,8 +56,7 @@ end
 
 local function EnsureBorder()
     if border then return end
-    -- Reuse Blizzard's native square map border art (Blizzard_BattlefieldMap)
-    -- instead of shipping custom TGA border artwork.
+    -- Blizzard_BattlefieldMap's corner and edge atlases follow the map size.
     local topLeft = CreateBorderPiece("battlefieldminimap-border-topleft", true)
     topLeft:SetPoint("TOPLEFT", Minimap, "TOPLEFT", -11, 11)
 
@@ -175,6 +174,7 @@ end
 
 -- Defer only the affected launcher until its owner's event handler has finished.
 local function QueueLauncher(frame)
+    if not frame then return end
     dirty[frame] = true
     ScheduleWork()
 end
@@ -197,30 +197,21 @@ local function ScanChildren(parent, ...)
     end
 end
 
-local function IconCreated(_, frame)
-    if frame then QueueLauncher(frame) end
-end
-
-local function LibraryChanged(lib, name)
-    local frame = name and lib.GetMinimapButton and lib:GetMinimapButton(name)
-    if frame then
-        QueueLauncher(frame)
-    else
-        -- Older libraries may create the button later or omit the callback.
-        ScheduleWork(true)
-    end
-end
-
 local function Discover()
     local lib = LibStub and LibStub:GetLibrary("LibDBIcon-1.0", true)
-    if lib then
-        if librarySeen ~= lib then
-            if lib.RegisterCallback then lib.RegisterCallback(hooked, "LibDBIcon_IconCreated", IconCreated) end
-            if lib.Refresh then hooksecurefunc(lib, "Refresh", LibraryChanged) end
-            if lib.Register then hooksecurefunc(lib, "Register", LibraryChanged) end
-            librarySeen = lib
+    if lib and lib ~= librarySeen and lib.GetMinimapButton then
+        -- Register fires IconCreated. Enumerate existing buttons only once.
+        local function Changed(owner, name)
+            QueueLauncher(owner:GetMinimapButton(name))
         end
-        if lib.GetButtonList and lib.GetMinimapButton then
+        if lib.RegisterCallback then
+            lib.RegisterCallback(hooked, "LibDBIcon_IconCreated", function(_, frame) QueueLauncher(frame) end)
+        elseif lib.Register then
+            hooksecurefunc(lib, "Register", Changed)
+        end
+        if lib.Refresh then hooksecurefunc(lib, "Refresh", Changed) end
+        librarySeen = lib
+        if lib.GetButtonList then
             for _, name in ipairs(lib:GetButtonList() or {}) do Track(lib:GetMinimapButton(name)) end
         end
     end
@@ -294,8 +285,8 @@ end
 
 -- Blizzard's stock handler pings only inside the inscribed circle.
 -- Add the missing plain-left-click corner area, without replacing the native handler.
-local function CornerPing(map, button, down)
-    if button ~= "LeftButton" or down or InCombatLockdown() or IsModifierKeyDown() then return end
+local function CornerPing(map, button)
+    if button ~= "LeftButton" or InCombatLockdown() or IsModifierKeyDown() then return end
     local scale = map:GetEffectiveScale()
     local cx, cy = map:GetCenter()
     if not cx or not cy or not scale or scale <= 0 then return end
@@ -310,8 +301,6 @@ end
 local function Install()
     hooksecurefunc(MinimapCluster, "UpdateMinimapConfig", RecoverShape)
     hooksecurefunc(MinimapCluster, "SetEditModeScale", ScheduleGeometry)
-    hooksecurefunc(MinimapCluster, "SetHeaderUnderneath", ScheduleGeometry)
-    hooksecurefunc(MinimapCluster, "ApplyExternalEventURLButtonAnchor", ScheduleGeometry)
     Minimap:HookScript("OnSizeChanged", ScheduleGeometry)
     Minimap:HookScript("OnShow", RecoverShape)
     Minimap:HookScript("OnMouseUp", CornerPing)

@@ -11,14 +11,25 @@ local active = "Modern"
 local defaults = {layout="separate", style="slim", direction="elapsed",
     spacing=3, thickness=4}
 local options = {
-    layout={{"separate","Separate bars"},{"stack","Combined stack"},{"rail","Single track"}},
-    style={{"resource","Native bevel"},{"slim","Compact texture"},{"marker","Thin fill"}},
-    direction={{"elapsed","Elapsed (fills)"},{"remaining","Remaining (right to left)"}},
+    layout={
+        {value="separate", text="Separate bars"},
+        {value="stack", text="Combined stack"},
+        {value="rail", text="Single track"},
+    },
+    style={
+        {value="resource", text="Native bevel"},
+        {value="slim", text="Compact texture"},
+        {value="marker", text="Thin fill"},
+    },
+    direction={
+        {value="elapsed", text="Elapsed (fills)"},
+        {value="remaining", text="Remaining (right to left)"},
+    },
 }
 
 local function Valid(key, value)
     for _, item in ipairs(options[key]) do
-        if item[1] == value then return true end
+        if item.value == value then return true end
     end
 end
 
@@ -39,13 +50,11 @@ local function Profile(name)
     return p
 end
 
-local Snap = UI.Smooth
-
 local function Track(parent)
-    local background = Snap(parent:CreateTexture(nil, "BACKGROUND"))
+    local background = UI.Smooth(parent:CreateTexture(nil, "BACKGROUND"))
     background:SetAtlas("ui-swingtimerbar-background")
     background:SetAllPoints(parent)
-    local border = Snap(parent:CreateTexture(nil, "BORDER"))
+    local border = UI.Smooth(parent:CreateTexture(nil, "BORDER"))
     border:SetAtlas("ui-swingtimerbar-frame")
     border:SetAllPoints(parent)
     return background, border
@@ -183,7 +192,7 @@ local function PaintLane(e, p, separate, width, height)
         bar:SetStatusBarTexture("UI-HUD-CoolDownManager-Bar")
         bar:SetStatusBarColor(e.r,e.g,e.b)
     end
-    Snap(bar:GetStatusBarTexture())
+    UI.Smooth(bar:GetStatusBarTexture())
     PositionText(e)
     e.remaining = p.direction == "remaining"
     view:Show()
@@ -313,33 +322,29 @@ local function Set(name, key, value)
 end
 
 local settings = {{name="NativeUI - Swing Timer", kind=LEM.SettingType.Divider}}
-local function Controls()
-    local function Add(key, title, low, high, step, desc)
+do
+    local function Add(key, title, desc, low, high)
         local setting = {key=key, name=title, default=defaults[key], desc=desc,
             get=function(name) return Profile(name)[key] end,
             set=function(name, value) Set(name, key, value) end}
         if options[key] then
             setting.kind = LEM.SettingType.Dropdown
-            setting.values = {}
-            for _, item in ipairs(options[key]) do
-                table.insert(setting.values, {value=item[1], text=item[2]})
-            end
+            setting.values = options[key]
         else
             setting.kind = LEM.SettingType.Slider
-            setting.minValue, setting.maxValue, setting.valueStep = low, high, step
+            setting.minValue, setting.maxValue, setting.valueStep = low, high, 1
         end
         settings[#settings+1] = setting
         return setting
     end
-    Add("layout","Presentation",nil,nil,nil,
+    Add("layout","Presentation",
         "Separate uses each Blizzard timer position. Combined layouts use Main Hand position, width, height and scale. Move the original Main Hand handle in Edit Mode.")
-    Add("style","Appearance",nil,nil,nil,
+    Add("style","Appearance",
         "Choose a native bevel, compact texture or thin progress fill.")
-    Add("direction","Progress",nil,nil,nil,"Countdown text always shows Blizzard's remaining time.")
-    Add("spacing","Lane spacing",0,12,1).hidden = function(name) return Profile(name).layout ~= "stack" end
-    Add("thickness","Fill height",2,8,1).hidden = function(name) return Profile(name).style ~= "marker" end
+    Add("direction","Progress","Countdown text always shows Blizzard's remaining time.")
+    Add("spacing","Lane spacing",nil,0,12).hidden = function(name) return Profile(name).layout ~= "stack" end
+    Add("thickness","Fill height",nil,2,8).hidden = function(name) return Profile(name).style ~= "marker" end
 end
-Controls()
 
 UI.settings.SwingTimer = function(category)
     for _, setting in ipairs(settings) do
@@ -391,11 +396,11 @@ local function InstallFrames()
         layouts[name], layouts[old] = layouts[old], nil
     end)
     LEM:RegisterCallback("delete", function(name) layouts[name] = nil end)
+    -- LibEditMode reports the current layout immediately on registration.
     LEM:RegisterCallback("layout", function(name)
         active = name or "Modern"
-        Schedule()
+        if UI.initialized.SwingTimer then Schedule() end
     end)
-    active = LEM:GetActiveLayoutName() or active
     Refresh()
     -- Only retire Blizzard artwork after the renderer has been configured.
     for _, e in ipairs(entries) do
