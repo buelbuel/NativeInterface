@@ -5,6 +5,7 @@ UI.catalog = {
     {key="Minimap", title="Minimap"},
     {key="DamageMeter", title="Damage Meter"},
     {key="SwingTimer", title="Swing Timer"},
+    {key="ActionBars", title="Action Bars"},
 }
 
 -- Report at the original stack, and retain the error for /nativeui status.
