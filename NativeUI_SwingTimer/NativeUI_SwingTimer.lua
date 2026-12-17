@@ -29,7 +29,9 @@ local function Valid(key, value)
     end
 end
 
+local preferencesReady
 local function InitializePreferences()
+    if preferencesReady then return end
     -- Flatten the previous development version's active appearance once.
     -- Keep old saved data intact; it is no longer used for rendering.
     local previous
@@ -52,6 +54,7 @@ local function InitializePreferences()
     end
     db.spacing = math.max(0, math.min(12, db.spacing))
     db.thickness = math.max(2, math.min(8, db.thickness))
+    preferencesReady = true
 end
 
 local function Track(parent)
@@ -326,19 +329,22 @@ local function ApplyLayout()
 end
 
 local function Schedule()
-    if failed or queued then return end
+    if failed or queued or not entries then return end
     queued = true
     C_Timer.After(0, ApplyLayout)
 end
 
 local function Set(key, value)
-    if options[key] and not Valid(key,value) then return end
+    if type(value) ~= type(defaults[key]) or (options[key] and not Valid(key,value)) then return end
+    if key == "spacing" then value = math.max(0, math.min(12, value)) end
+    if key == "thickness" then value = math.max(2, math.min(8, value)) end
     if db[key] == value then return end
     db[key] = value
     Schedule()
 end
 
 UI.settings.SwingTimer = function(category)
+    InitializePreferences()
     local function Control(key, name, tooltip, low, high)
         local choices = options[key]
         local proxy = Settings.RegisterProxySetting(category, "NativeUI_SwingTimer_"..key,
@@ -363,6 +369,7 @@ UI.settings.SwingTimer = function(category)
 end
 
 local function InstallFrames()
+    InitializePreferences()
     assert(SwingTimerMainHandFrame and SwingTimerOffHandFrame and SwingTimerRangedFrame,
         "Blizzard_SwingTimer frames unavailable")
     for _, f in ipairs({SwingTimerMainHandFrame, SwingTimerOffHandFrame, SwingTimerRangedFrame}) do CheckAnchor(f) end
@@ -402,14 +409,9 @@ local function InstallFrames()
 end
 
 -- Blizzard_SwingTimer is a startup addon. Defer only a login in combat.
-loader:RegisterEvent("VARIABLES_LOADED")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function(self, event)
-    if event == "VARIABLES_LOADED" then
-        self:UnregisterEvent(event)
-        InitializePreferences()
-        return
-    elseif event == "EDIT_MODE_LAYOUTS_UPDATED" then
+    if event == "EDIT_MODE_LAYOUTS_UPDATED" then
         Schedule()
         return
     end

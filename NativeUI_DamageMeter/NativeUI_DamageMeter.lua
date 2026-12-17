@@ -92,7 +92,7 @@ local function Skin(window)
     local container, header = window.MinimizeContainer, window.Header
     local source = container.SourceWindow
     local nativeHeight = header:GetHeight()
-    local panel, spells = FlatPanel(container, header), FlatPanel(source)
+    local panel, spells
     local mode, background, showHandle
     local hookedRows = setmetatable({}, {__mode = "k"})
 
@@ -149,6 +149,7 @@ local function Skin(window)
     end
 
     local function Opacity()
+        if not panel then return end
         local alpha = window:GetBackgroundAlpha()
         panel:SetAlpha(alpha)
         spells:SetAlpha(alpha)
@@ -161,9 +162,14 @@ local function Skin(window)
             background = store.background
             container.Background:SetShown(background == "native")
             source.Background:SetShown(background == "native")
-            panel:SetShown(background == "flat")
-            spells:SetShown(background == "flat")
-            Opacity()
+            if background == "flat" and not panel then
+                panel, spells = FlatPanel(container, header), FlatPanel(source)
+            end
+            if panel then
+                panel:SetShown(background == "flat")
+                spells:SetShown(background == "flat")
+                Opacity()
+            end
         end
         if showHandle ~= store.showHandle then
             showHandle = store.showHandle
