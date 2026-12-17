@@ -17,7 +17,7 @@ Use **Settings → AddOns → NativeUI** to choose modules and adjust appearance
 
 Swing Timer appearance is shared across layouts and configured on its NativeUI settings page. Use **Edit Mode** to move and resize the native elements. Combined swing presentations follow Main Hand. If it has no position yet, place Main Hand in Edit Mode.
 
-Action Bars styles the eight standard action bars only. Pet, stance, vehicle and special action buttons are unchanged. Configure appearance under NativeUI → Action Bars; changes made in combat apply after combat. Position, size, paging and keybindings remain Blizzard's. The native Edit Mode Icon Padding slider supports 0–10 for the eight standard bars; spacing remains per bar and per native layout. Square and Borderless remove the rounded native icon mask and fill the existing button; Square adds a thin outline. This experimental module still needs live-client validation.
+Action Bars styles the eight standard action bars only. Pet, stance, vehicle and special action buttons are unchanged. Configure appearance under NativeUI → Action Bars; changes made in combat apply after combat. Position, size, paging and keybindings remain Blizzard's. Spacing uses Blizzard's native Edit Mode Icon Padding slider (2–10), per bar and per layout. Zero padding is not supported because modifying the secure layout state caused protected-action errors. Square and Borderless remove the rounded native icon mask and fill the existing button; Square adds a thin outline. This experimental module still needs live-client validation.
 
 Run `/nativeui status` to check which modules loaded and see any startup errors.
 

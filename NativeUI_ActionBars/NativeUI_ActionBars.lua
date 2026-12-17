@@ -19,22 +19,10 @@ db.keyOpacity = math.max(0, math.min(1, db.keyOpacity))
 local buttons = {}
 local loader = CreateFrame("Frame")
 local page, pageAlpha
+local appearanceQueued, fullRefreshPending
 local function Known(value)
     return not issecretvalue(value)
 end
-
--- Change the slider metadata before native layouts are initialized, when
--- available. The grid's separate minimum is handled during installation.
-local function ExtendPadding()
-    local manager = EditModeSettingDisplayInfoManager
-    if not manager then return end
-    local display = manager:GetSystemSettingDisplayInfoMap(Enum.EditModeSystem.ActionBar)
-    local padding = display and display[Enum.EditModeActionBarSetting.IconPadding]
-    if not padding or padding.type ~= Enum.EditModeSettingDisplayType.Slider then return end
-    padding.minValue = 0
-    return true
-end
-ExtendPadding()
 
 local function Edge(button, point)
     local edge = UI.Smooth(button:CreateTexture(nil, "OVERLAY", nil, 1))
@@ -223,66 +211,18 @@ local function Skin(button)
         action = Known(button.action) and button.action or nil,
     }
     buttons[button] = state
-    -- Allocate only outside combat. Subsequent native updates adjust art.
+    -- All allocations and anchor changes happen outside combat.
     PrepareArt(button, state)
-    hooksecurefunc(button, "UpdateButtonArt", function() ApplyArt(button, state) end)
-    hooksecurefunc(button, "Update", function()
-        if not Known(button.action) then
-            state.action, state.outOfRange = nil, nil
-        elseif state.action ~= button.action then
-            state.action, state.outOfRange = button.action, nil
-        end
-        ApplyArt(button, state)
-    end)
-    hooksecurefunc(button, "UpdateHotkeys", function() ApplyHotkey(button, state) end)
-    hooksecurefunc(button, "UpdateUsable", function(_, _, usable, noMana)
-        ApplyUsable(button, state, usable, noMana)
-    end)
-    button:HookScript("OnHide", function()
-        state.outOfRange = nil
-        if state.tint then state.tint:Hide() end
-    end)
 end
 
 local function Install()
     -- Forever creates all buttons up front on these eight normal bars.
     local bars = {MainActionBar, MultiBarBottomLeft, MultiBarBottomRight,
         MultiBarRight, MultiBarLeft, MultiBar5, MultiBar6, MultiBar7}
-    -- Extend the existing per-bar Edit Mode setting, not a second slider.
-    -- Forever clamps both the slider and the actual grid spacing to 2.
-    assert(ExtendPadding(), "Native action bar padding setting unavailable")
     for _, bar in ipairs(bars) do
-        bar.minButtonPadding = 0
-        -- A layout loaded before the slider patch may have clamped the
-        -- displayed value. Preserve the actual saved native zero or one.
-        local raw = bar:GetSettingValue(Enum.EditModeActionBarSetting.IconPadding, true)
-        if bar:IsInitialized() and type(raw) == "number" and raw >= 0 and raw < 2 then
-            bar.buttonPadding = raw
-        end
-        -- Native layout caching does not include minButtonPadding.
-        if bar.buttonPadding < 2 then
-            bar.oldGridSettings = nil
-            bar:UpdateGridLayout()
-        end
         for _, button in ipairs(bar.actionButtons) do Skin(button) end
     end
     assert(next(buttons), "Blizzard action buttons unavailable")
-    hooksecurefunc("ActionButton_UpdateRangeIndicator", function(button, checksRange, inRange)
-        local state = buttons[button]
-        if not state or not db.rangeTint or not state.tint then return end
-        local occupied = button.icon:IsShown()
-        if not Known(checksRange) or not Known(inRange) or not Known(occupied) then
-            state.outOfRange = nil
-            state.tint:Hide()
-            return
-        end
-        state.outOfRange = checksRange == true and inRange == false
-        state.tint:SetShown(state.outOfRange and occupied)
-    end)
-    hooksecurefunc(ActionButtonSpellAlertManager, "ShowAlert", function(_, button)
-        local state = buttons[button]
-        if state and db.subtleProc then ApplyProc(button, state) end
-    end)
     page = MainActionBar.ActionBarPageNumber
     if page then
         pageAlpha = page:GetAlpha()
@@ -297,11 +237,68 @@ local function Install()
     end
     ApplySettings()
     UI.initialized.ActionBars = true
+    -- Observe Blizzard events instead of attaching methods to protected
+    -- buttons or running appearance changes inside its secure update stack.
+    for _, event in ipairs({
+        "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED",
+        "UPDATE_BONUS_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM", "UPDATE_OVERRIDE_ACTIONBAR",
+        "UPDATE_BINDINGS", "GAME_PAD_ACTIVE_CHANGED", "EDIT_MODE_LAYOUTS_UPDATED",
+        "ACTION_USABLE_CHANGED", "ACTION_RANGE_CHECK_UPDATE",
+        "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
+    }) do loader:RegisterEvent(event) end
+end
+
+local function RefreshAppearance()
+    appearanceQueued = false
+    if not UI.initialized.ActionBars then return end
+    local combat = InCombatLockdown()
+    for button, state in pairs(buttons) do
+        local action = button.action
+        if not Known(action) then
+            state.action, state.outOfRange = nil, nil
+        elseif state.action ~= action or not button:IsVisible() then
+            state.action, state.outOfRange = action, nil
+        end
+        -- Only texture/color/alpha updates during combat. No button
+        -- attributes, anchors, grid fields, or native layout methods.
+        ApplyArt(button, state)
+        ApplyProc(button, state)
+        ApplyUsable(button, state)
+        if not combat then
+            ApplyHotkey(button, state)
+            ApplyText(button, state)
+        end
+    end
+end
+
+local function QueueAppearance()
+    if appearanceQueued then return end
+    appearanceQueued = true
+    C_Timer.After(0, function()
+        UI.Try("ActionBars", "appearance", RefreshAppearance)
+    end)
+end
+
+local function UpdateRange(action, inRange, checksRange)
+    if not db.rangeTint or not Known(action) then return end
+    for button, state in pairs(buttons) do
+        if state.tint and Known(button.action) and button.action == action then
+            if state.action ~= action then state.action = action end
+            if Known(inRange) and Known(checksRange) then
+                state.outOfRange = checksRange == true and inRange == false
+            else
+                state.outOfRange = nil
+            end
+            local occupied = button.icon:IsShown()
+            state.tint:SetShown(Known(occupied) and occupied and state.outOfRange == true)
+        end
+    end
 end
 
 local function RequestApply()
     if not UI.initialized.ActionBars then return end
     if InCombatLockdown() then
+        fullRefreshPending = true
         loader:RegisterEvent("PLAYER_REGEN_ENABLED")
     else
         UI.Try("ActionBars", "appearance", ApplySettings)
@@ -344,13 +341,27 @@ UI.settings.ActionBars = function(category)
 end
 
 loader:RegisterEvent("PLAYER_LOGIN")
-loader:SetScript("OnEvent", function(self, event)
-    self:UnregisterEvent(event)
-    if InCombatLockdown() then
-        self:RegisterEvent("PLAYER_REGEN_ENABLED")
-    elseif UI.initialized.ActionBars then
-        UI.Try("ActionBars", "appearance", ApplySettings)
+loader:SetScript("OnEvent", function(self, event, ...)
+    if event == "PLAYER_LOGIN" or event == "PLAYER_REGEN_ENABLED" then
+        self:UnregisterEvent(event)
+        if InCombatLockdown() then
+            self:RegisterEvent("PLAYER_REGEN_ENABLED")
+        elseif not UI.initialized.ActionBars then
+            UI.Try("ActionBars", "installation", Install)
+        elseif fullRefreshPending then
+            fullRefreshPending = false
+            UI.Try("ActionBars", "appearance", ApplySettings)
+        else
+            QueueAppearance()
+        end
+    elseif event == "ACTION_RANGE_CHECK_UPDATE" then
+        UpdateRange(...)
+    elseif event == "ACTION_USABLE_CHANGED" then
+        if db.desaturate then QueueAppearance() end
+    elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
+        if db.subtleProc then QueueAppearance() end
     else
-        UI.Try("ActionBars", "installation", Install)
+        if InCombatLockdown() then self:RegisterEvent("PLAYER_REGEN_ENABLED") end
+        QueueAppearance()
     end
 end)
