@@ -66,6 +66,7 @@ local function ApplyArt(button, state)
         end
     end
     if state.tint then
+        if not db.rangeTint then state.outOfRange = nil end
         state.tint:SetShown(occupied and db.rangeTint and state.outOfRange == true)
     end
 end
@@ -79,9 +80,13 @@ local function ApplyHotkey(button, state)
     local compact = db.keys == "compact" and not gamepad
     local size = compact and math.max(8, state.keySize - 2) or state.keySize
     if state.keyFont then hotkey:SetFont(state.keyFont, size, state.keyFlags) end
-    if compact then
-        hotkey:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
+    local x, y = button.hotkeyTextKeyboardX or 0, button.hotkeyTextKeyboardY or 0
+    if gamepad then
+        x, y = button.hotkeyTextGamepadX or 0, button.hotkeyTextGamepadY or 0
+    elseif compact then
+        x, y = -2, -2
     end
+    hotkey:SetPoint("TOPRIGHT", button, "TOPRIGHT", x, y)
     hotkey:SetAlpha(db.keys == "hidden" and 0 or db.keyOpacity * state.keyAlpha)
 end
 
@@ -98,18 +103,22 @@ end
 
 local function ApplyUsable(button, state, usable, noMana)
     if not db.desaturate and not state.desaturated then return end
+    if not Known(usable) or not Known(noMana) or not Known(button.action) then return end
+    if not button.action then return end
     if usable == nil or noMana == nil then
         usable, noMana = C_ActionBar.IsUsableAction(button.action)
     end
-    local locked = C_LevelLink and C_LevelLink.IsActionLocked(button.action) or false
-    if not Known(usable) or not Known(noMana) or not Known(locked) then return end
+    local locked = false
+    if C_LevelLink then locked = C_LevelLink.IsActionLocked(button.action) end
+    local occupied = button.icon:IsShown()
+    if not Known(usable) or not Known(noMana) or not Known(locked) or not Known(occupied) then return end
     -- Keep native mana tint and level-link locks. Restore only our own change.
-    local gray = db.desaturate and not usable and not noMana and button.icon:IsShown()
+    local gray = db.desaturate and not usable and not noMana and occupied
     if gray then
         button.icon:SetDesaturated(true)
         state.desaturated = true
     elseif state.desaturated then
-        button.icon:SetDesaturated(locked)
+        button.icon:SetDesaturated(locked == true)
         state.desaturated = nil
     end
 end
@@ -137,7 +146,7 @@ local function ApplySettings()
     for button, state in pairs(buttons) do
         PrepareArt(button, state)
         ApplyArt(button, state)
-        button:UpdateHotkeys(button.buttonType)
+        ApplyHotkey(button, state)
         ApplyText(button, state)
         ApplyProc(button, state)
         ApplyUsable(button, state)
@@ -152,14 +161,16 @@ local function Skin(button)
         normalAlpha = button.NormalTexture:GetAlpha(),
         keyFont = font, keySize = size, keyFlags = flags,
         keyAlpha = button.HotKey:GetAlpha(), nameAlpha = button.Name:GetAlpha(),
-        action = button.action,
+        action = Known(button.action) and button.action or nil,
     }
     buttons[button] = state
     -- Allocate only outside combat. Subsequent native updates adjust art.
     PrepareArt(button, state)
     hooksecurefunc(button, "UpdateButtonArt", function() ApplyArt(button, state) end)
     hooksecurefunc(button, "Update", function()
-        if Known(button.action) and state.action ~= button.action then
+        if not Known(button.action) then
+            state.action, state.outOfRange = nil, nil
+        elseif state.action ~= button.action then
             state.action, state.outOfRange = button.action, nil
         end
         ApplyArt(button, state)
@@ -184,11 +195,15 @@ local function Install()
     assert(next(buttons), "Blizzard action buttons unavailable")
     hooksecurefunc("ActionButton_UpdateRangeIndicator", function(button, checksRange, inRange)
         local state = buttons[button]
-        if not state or not Known(checksRange) or not Known(inRange) then return end
-        state.outOfRange = checksRange == true and inRange == false
-        if state.tint then
-            state.tint:SetShown(db.rangeTint and state.outOfRange and button.icon:IsShown())
+        if not state or not db.rangeTint or not state.tint then return end
+        local occupied = button.icon:IsShown()
+        if not Known(checksRange) or not Known(inRange) or not Known(occupied) then
+            state.outOfRange = nil
+            state.tint:Hide()
+            return
         end
+        state.outOfRange = checksRange == true and inRange == false
+        state.tint:SetShown(state.outOfRange and occupied)
     end)
     hooksecurefunc(ActionButtonSpellAlertManager, "ShowAlert", function(_, button)
         local state = buttons[button]
