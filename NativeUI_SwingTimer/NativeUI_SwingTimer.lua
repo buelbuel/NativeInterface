@@ -190,13 +190,13 @@ local function HasGeometry(frame)
         and width > 0 and height > 0
 end
 
-local function PaintLane(e, p, separate, width, height)
+local function PaintLane(e, p, ownTrack, width, height)
     local view, bar = e.view, e.bar
-    e.track:SetShown(separate)
-    e.border:SetShown(separate and p.style == "resource")
+    e.track:SetShown(ownTrack and p.style ~= "marker")
+    e.border:SetShown(ownTrack and p.style == "resource")
     -- All fills and text live inside the lane. No pip/spark is created.
-    local insetX = separate and math.min(5, width / 4) or 0
-    local insetY = separate and math.min(4, height / 4) or 0
+    local insetX = ownTrack and math.min(5, width / 4) or 0
+    local insetY = ownTrack and math.min(4, height / 4) or 0
     local h = math.max(1, height - 2*insetY)
     if p.style == "marker" then h = math.min(h, p.thickness) end
     bar:SetSize(math.max(1, width - 2*insetX), h)
@@ -244,35 +244,37 @@ local function Combined(p, count)
     local source = entries[1].frame
     local width, height = source:GetSize()
     local rail = p.layout == "rail"
+    -- A native bevel belongs to one native-height bar, not a tall stack.
+    local framedStack = not rail and p.style == "resource"
     local padX = math.min(5, width / 4)
     local padY = math.min(4, height / 4)
     local innerW = width - 2*padX
     local fillH = height - 2*padY
     -- At the native minimum height (15), the inset fill is only 7.5 high.
     -- Give the labels room inside the track without widening the fill.
-    local laneH = math.min(height, math.max(14, fillH))
+    local laneH = framedStack and height or math.min(height, math.max(14, fillH))
     local stride = laneH + p.spacing
     local totalH = rail and height or height + (count-1)*stride
     local gap = rail and math.min(2, innerW / (2*count)) or 0
-    local laneW = rail and (innerW - (count-1)*gap)/count or innerW
+    local laneW = framedStack and width or (rail and (innerW - (count-1)*gap)/count or innerW)
 
     group:SetScale(UI.ScaleRatio(source, UIParent))
     group:ClearAllPoints()
     group:SetPoint("BOTTOMLEFT", source, "BOTTOMLEFT")
     group:SetSize(width, totalH)
-    group.track:Show()
-    group.border:SetShown(p.style == "resource")
+    group.track:SetShown(not framedStack and p.style ~= "marker")
+    group.border:SetShown(rail and p.style == "resource")
     local index = 0
     for _, e in ipairs(entries) do
         if e.visible then
             local view = e.view
             view:SetScale(1)
             view:ClearAllPoints()
-            local x = padX + (rail and index*(laneW+gap) or 0)
+            local x = framedStack and 0 or padX + (rail and index*(laneW+gap) or 0)
             local y = (height - laneH)/2 + (rail and 0 or index*stride)
             view:SetPoint("BOTTOMLEFT", group, "BOTTOMLEFT", x, y)
             view:SetSize(laneW, laneH)
-            PaintLane(e, p, false, laneW, fillH)
+            PaintLane(e, p, framedStack, laneW, framedStack and height or fillH)
             index = index + 1
         end
     end
@@ -362,7 +364,7 @@ UI.settings.SwingTimer = function(category)
         end
     end
     Control("layout", "Presentation", "Separate uses each Blizzard timer position. Combined layouts use Main Hand. Move and resize native timers in Edit Mode.")
-    Control("style", "Appearance", "Choose a native bevel, compact texture or thin progress fill.")
+    Control("style", "Appearance", "Native bevel frames each stacked bar. Thin fill shows only progress and enabled labels, without a background.")
     Control("direction", "Progress", "Countdown text always shows Blizzard's remaining time.")
     Control("spacing", "Lane spacing", "Spacing between lanes in Combined stack.", 0, 12)
     Control("thickness", "Fill height", "Height of the Thin fill style.", 2, 8)
