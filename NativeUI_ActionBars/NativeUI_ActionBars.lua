@@ -189,7 +189,20 @@ local function Install()
     -- Forever creates all buttons up front on these eight normal bars.
     local bars = {MainActionBar, MultiBarBottomLeft, MultiBarBottomRight,
         MultiBarRight, MultiBarLeft, MultiBar5, MultiBar6, MultiBar7}
+    -- Extend the existing per-bar Edit Mode setting, not a second slider.
+    -- Forever clamps both the slider and the actual grid spacing to 2.
+    local display = EditModeSettingDisplayInfoManager:GetSystemSettingDisplayInfoMap(Enum.EditModeSystem.ActionBar)
+    local padding = display[Enum.EditModeActionBarSetting.IconPadding]
+    assert(padding and padding.type == Enum.EditModeSettingDisplayType.Slider,
+        "Native action bar padding setting unavailable")
+    padding.minValue = 0
     for _, bar in ipairs(bars) do
+        bar.minButtonPadding = 0
+        -- Native layout caching does not include minButtonPadding.
+        if bar.buttonPadding < 2 then
+            bar.oldGridSettings = nil
+            bar:UpdateGridLayout()
+        end
         for _, button in ipairs(bar.actionButtons) do Skin(button) end
     end
     assert(next(buttons), "Blizzard action buttons unavailable")
