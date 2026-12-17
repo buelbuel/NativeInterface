@@ -1,8 +1,6 @@
-# NativeUI 3.0.0
+# NativeUI
 
 A lightweight addon suite for WoW Forever by **masHugac**. Enable **NativeUI** and any combination of the three optional modules.
-
-[Installation](INSTALL.txt) · [Changelog](CHANGELOG.md)
 
 | Module | What it changes |
 | --- | --- |
