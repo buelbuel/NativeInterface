@@ -3,7 +3,7 @@
 ## Notes: Compact styling for the native damage meter.
 ## Author: masHugac
 ## Version: 3.0.0
-## IconTexture: Interface\Icons\INV_Misc_Gear_01
+## IconTexture: Interface\Icons\Ability_DualWield
 ## Group: NativeUI
 ## Dependencies: NativeUI
 NativeUI_DamageMeter.lua

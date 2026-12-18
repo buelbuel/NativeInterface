@@ -3,7 +3,7 @@
 ## Notes: Square native map and launcher placement.
 ## Author: masHugac
 ## Version: 3.0.0
-## IconTexture: Interface\Icons\INV_Misc_Gear_01
+## IconTexture: Interface\Icons\INV_Misc_Map02
 ## Group: NativeUI
 ## Dependencies: NativeUI
 NativeUI_Minimap.lua

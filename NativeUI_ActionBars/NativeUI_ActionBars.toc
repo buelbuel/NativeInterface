@@ -3,7 +3,7 @@
 ## Notes: Compact styling for Blizzard action buttons.
 ## Author: masHugac
 ## Version: 3.0.0
-## IconTexture: Interface\Icons\INV_Misc_Gear_01
+## IconTexture: Interface\TUTORIALFRAME\UI-TutorialFrame-Spell01
 ## Group: NativeUI
 ## Dependencies: NativeUI
 NativeUI_ActionBars.lua
