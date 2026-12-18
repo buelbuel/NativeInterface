@@ -8,7 +8,6 @@ A lightweight addon suite for WoW Forever by **masHugac**. Enable **NativeUI** a
 | Damage Meter | Compact headers, backgrounds and resize grips for Blizzard’s damage meter. Right-click a headerless meter for controls. |
 | Swing Timer | Separate bars, a combined stack or a single track, driven by Blizzard’s swing timers. |
 | Action Bars | Three button styles, compact key labels and optional range, usability and proc cues. |
-
 | Price History (preview) | Standalone price charts from downloaded online market data. |
 
 **Upgrading from a development version?** Replace the existing addon folders rather than extracting over them. Remove `NativeUI_UnitFrames` and any obsolete standalone addon folders. Leave your saved variables in place.
