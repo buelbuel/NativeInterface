@@ -19,7 +19,8 @@ db.keyOpacity = math.max(0, math.min(1, db.keyOpacity))
 
 local buttons, pendingAlerts = {}, {}
 local loader = CreateFrame("Frame")
-local page, pageAlpha, pageHidden, hovering, settingsPending
+local page, pageAlpha, hovering, settingsPending
+local pageHidden = false
 -- Only the last settings applied outside combat may affect live event handlers.
 local active = {}
 
@@ -89,7 +90,7 @@ local function ApplyShape(button, state)
         tint:SetAllPoints(icon)
         if state.masked and not full then tint:AddMaskTexture(mask) end
         tint:Hide()
-        state.tint = tint
+        state.tint, state.outOfRange = tint, false
     end
 end
 
@@ -271,6 +272,8 @@ local function ApplySettings(key)
         Listen("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", active.proc)
         Listen("SPELL_UPDATE_ICON", active.dynamic)
         Listen("PLAYER_ENTERING_WORLD", active.dynamic)
+        -- A layout can reveal individual slots without showing the bar again.
+        Listen("EDIT_MODE_LAYOUTS_UPDATED", active.dynamic)
     end
     if not key or key == "keys" or key == "keyOpacity" then
         local custom = active.keys ~= "native" or active.keyOpacity ~= 1
@@ -288,10 +291,11 @@ local function ApplySettings(key)
             ApplyHotkey(button, state, editing, key == "keyOpacity")
         end
         if not key or key == "keys" or key == "rangeTint" then ApplyRange(button, state) end
-        if not key or key == "hideMacros" then
+        if (not key or key == "hideMacros") and active.hideMacros ~= state.hiddenName then
             button.Name:SetAlpha(active.hideMacros and 0 or state.nameAlpha)
+            state.hiddenName = active.hideMacros
         end
-        if not key or key == "compactCooldown" then
+        if (not key or key == "compactCooldown") and (active.compactCooldown or state.cdSize) then
             local text = button.cooldown:GetCountdownFontString()
             if active.compactCooldown and not state.cdSize then
                 local _, height = text:GetFont()
@@ -425,7 +429,7 @@ local function Skin(button)
         if mask == button.IconMask then masked = true; break end
     end
     buttons[button] = {
-        style = "native", full = false, masked = masked,
+        style = "native", full = false, masked = masked, hiddenName = false,
         slotArtAlpha = button.SlotArt:GetAlpha(), slotBackgroundAlpha = button.SlotBackground:GetAlpha(),
         normalAlpha = normalAlpha, alpha = keyAlpha, keyAlpha = keyAlpha, nameAlpha = button.Name:GetAlpha(),
     }
