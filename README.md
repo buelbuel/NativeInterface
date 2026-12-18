@@ -7,7 +7,7 @@ A lightweight addon suite for WoW Forever by **masHugac**. Enable **NativeUI** a
 | Minimap | A square map with Blizzard border artwork, quest shading and native controls. |
 | Damage Meter | Compact headers, backgrounds and resize grips for Blizzard’s damage meter. Right-click a headerless meter for controls. |
 | Swing Timer | Separate bars, a combined stack or a single track, driven by Blizzard’s swing timers. |
-| Action Bars (preview) | Four button styles, compact key labels and optional range, usability and proc cues. |
+| Action Bars (preview) | Three button styles, compact key labels and optional range, usability and proc cues. |
 
 **Upgrading from a development version?** Replace the existing addon folders rather than extracting over them. Remove `NativeUI_UnitFrames` and any obsolete standalone addon folders. Leave your saved variables in place.
 
@@ -31,8 +31,9 @@ NativeUI styles only the eight standard bars. Dedicated pet, stance, vehicle and
 | --- | --- |
 | Native | Blizzard’s original mask and artwork. |
 | Compact | The native mask with a lighter decorative frame. |
-| Borderless | Unmasked square icons with an even crop to trim baked-in borders. |
-| Square | The same full-size icons with a thin neutral outline inside each button. |
+| Borderless | Full-size icons with an even crop, edge-to-edge highlights and cooldown swipes. |
+
+Existing Square selections now use Borderless. Its standard proc glow scales with the larger visible icon. If Blizzard first creates a glow during combat, it keeps its original size until combat ends.
 
 Empty slots keep Blizzard’s artwork. Keybind text and opacity are independent of button appearance. Compact labels shorten bindings such as **Mouse Button 4** to **M4**. Quick Keybind Mode shows Blizzard’s own labels and page controls. Unbound buttons keep their native range indicator.
 

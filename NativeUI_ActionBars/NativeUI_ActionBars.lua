@@ -12,36 +12,57 @@ local defaults = {
 for key, value in pairs(defaults) do
     if type(db[key]) ~= type(value) then db[key] = value end
 end
-if db.style ~= "native" and db.style ~= "borderless" and db.style ~= "square" then db.style = "compact" end
+if db.style == "square" then db.style = "borderless" end
+if db.style ~= "native" and db.style ~= "borderless" then db.style = "compact" end
 if db.keys ~= "native" and db.keys ~= "hidden" then db.keys = "compact" end
 db.keyOpacity = math.max(0, math.min(1, db.keyOpacity))
 
 local buttons = {}
 local loader = CreateFrame("Frame")
-local page, pageAlpha, hovering
+local page, pageAlpha, hovering, settingsPending
 -- Only the last settings applied outside combat may affect live event handlers.
 local active = {}
 
-local function Edge(button, point)
-    local edge = UI.Smooth(button:CreateTexture(nil, "ARTWORK", nil, -1))
-    edge:Hide()
-    edge:SetColorTexture(0.20, 0.20, 0.20, 0.95)
-    if point == "TOP" or point == "BOTTOM" then
-        edge:SetPoint(point.."LEFT", button, point.."LEFT")
-        edge:SetPoint(point.."RIGHT", button, point.."RIGHT")
-        edge:SetHeight(1)
+-- Forever insets its cooldown frames by 3 units (2 for charges). The
+-- highlights have their margin in the atlas itself. Reuse the native
+-- regions so Blizzard still drives every state, swipe and animation.
+local highlightAtlas = "UI-HUD-ActionBar-IconFrame-Mouseover"
+local function FitOverlays(button, state, full)
+    if full then
+        state.swipes = {}
+        for _, swipe in ipairs({button.cooldown, button.lossOfControlCooldown, button.chargeCooldown}) do
+            state.swipes[swipe] = RegionUtil.GetPointsArray(swipe)
+            swipe:ClearAllPoints()
+            swipe:SetAllPoints(button.icon)
+        end
+        local width, height = button.icon:GetSize()
+        state.highlights = {}
+        for _, art in ipairs({button.HighlightTexture, button.CheckedTexture,
+            button.SpellHighlightTexture, button.NewActionTexture}) do
+            local w, h = art:GetSize()
+            if art:GetAtlas() == highlightAtlas and not hasanysecretvalues(w, h, width, height) then
+                state.highlights[art] = {blend = art:GetBlendMode(), width = w, height = h}
+                art:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+                art:SetTexCoord(0, 1, 0, 1)
+                art:SetBlendMode("ADD")
+                art:SetSize(width, height)
+            end
+        end
     else
-        edge:SetPoint("TOP"..point, button, "TOP"..point)
-        edge:SetPoint("BOTTOM"..point, button, "BOTTOM"..point)
-        edge:SetWidth(1)
+        for swipe, points in pairs(state.swipes) do RegionUtil.ApplyRegionPoints(swipe, points) end
+        for art, original in pairs(state.highlights) do
+            art:SetAtlas(highlightAtlas, false, nil, true)
+            art:SetBlendMode(original.blend)
+            art:SetSize(original.width, original.height)
+        end
+        state.swipes, state.highlights = nil, nil
     end
-    return edge
 end
 
--- Forever's 45x45 template has no icon inset. Leave the icon's anchors
--- alone: the native cooldown, loss-of-control and charge swipes follow it.
+-- Only called outside combat. Keep the icon, button and container anchored
+-- exactly as Blizzard placed them.
 local function ApplyShape(button, state)
-    local full = active.style == "square" or active.style == "borderless"
+    local full = active.style == "borderless"
     local icon, mask = button.icon, button.IconMask
     if full ~= state.full then
         if full then
@@ -53,16 +74,14 @@ local function ApplyShape(button, state)
             icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         else
             icon:SetTexCoord(unpack(state.coords))
+            state.coords = nil
             if state.masked then
                 icon:AddMaskTexture(mask)
                 if state.tint then state.tint:AddMaskTexture(mask) end
             end
         end
+        FitOverlays(button, state, full)
         state.full = full
-    end
-    if active.style == "square" and not state.edges then
-        state.edges = {Edge(button,"TOP"), Edge(button,"BOTTOM"),
-            Edge(button,"LEFT"), Edge(button,"RIGHT")}
     end
     if active.rangeTint and not state.tint then
         local tint = button:CreateTexture(nil, "ARTWORK", nil, -2)
@@ -84,12 +103,9 @@ local function ApplyArt(button, state)
     if style == "compact" then normal = normal * 0.35
     elseif style ~= "native" then normal = 0 end
     button.NormalTexture:SetAlpha(normal)
-    local bare = style == "square" or style == "borderless"
+    local bare = style == "borderless"
     button.SlotArt:SetAlpha(bare and 0 or state.slotArtAlpha)
     button.SlotBackground:SetAlpha(bare and 0 or state.slotBackgroundAlpha)
-    if state.edges then
-        for _, edge in ipairs(state.edges) do edge:SetShown(style == "square") end
-    end
     state.style = style
 end
 
@@ -157,17 +173,31 @@ local function ApplyRange(button, state, outOfRange)
     end
 end
 
+-- Forever's 45-unit icon has a 39-unit inner face (3 units on each
+-- side). Scale the centered alert as a unit so the burst and loop match.
+local procScale = 45 / 39
 local function ApplyProc(button, state)
-    -- Forever creates the standard alert on first use and retains it.
     local alert = button.SpellActivationAlert
-    if active.subtleProc and alert and state.alert ~= alert then
-        local alpha = alert:GetAlpha()
-        if issecretvalue(alpha) then return end
-        state.alert, state.alertAlpha = alert, alpha
-        alert:SetAlpha(alpha * 0.55)
-    elseif not active.subtleProc and state.alert then
-        state.alert:SetAlpha(state.alertAlpha)
-        state.alert = nil
+    if not alert then return end
+    if state.alert ~= alert then
+        local alpha, scale = alert:GetAlpha(), alert:GetScale()
+        if hasanysecretvalues(alpha, scale) then return end
+        state.alert, state.alertAlpha, state.alertScale = alert, alpha, scale
+        state.dimmed, state.enlarged = false, false
+    end
+    if active.subtleProc ~= state.dimmed then
+        alert:SetAlpha(state.alertAlpha * (active.subtleProc and 0.55 or 1))
+        state.dimmed = active.subtleProc
+    end
+    if state.full ~= state.enlarged then
+        -- Blizzard can create the first alert during combat. Leave its
+        -- geometry alone until PLAYER_REGEN_ENABLED.
+        if InCombatLockdown() then
+            loader:RegisterEvent("PLAYER_REGEN_ENABLED")
+            return
+        end
+        alert:SetScale(state.alertScale * (state.full and procScale or 1))
+        state.enlarged = state.full
     end
 end
 
@@ -225,7 +255,7 @@ local function ApplySettings(key)
                 state.cdSize = nil
             end
         end
-        if not key or key == "subtleProc" then ApplyProc(button, state) end
+        if not key or key == "style" or key == "subtleProc" then ApplyProc(button, state) end
         if not key or key == "desaturate" then ApplyUsable(button, state) end
     end
 end
@@ -233,6 +263,7 @@ end
 local function RequestApply(key)
     if not UI.initialized.ActionBars then return end
     if InCombatLockdown() then
+        settingsPending = true
         loader:RegisterEvent("PLAYER_REGEN_ENABLED")
     else
         UI.Try("ActionBars", "appearance", function() ApplySettings(key) end)
@@ -270,7 +301,9 @@ local function Refresh()
         if update then ApplyArt(button, state) end
         if update or ranges[slot] ~= nil then ApplyRange(button, state, ranges[slot]) end
         if update or unusable[slot] ~= nil then ApplyUsable(button, state, unusable[slot]) end
-        if active.subtleProc and (update or procs) then ApplyProc(button, state) end
+        if (update or procs) and (state.full or active.subtleProc) and state.alert ~= button.SpellActivationAlert then
+            ApplyProc(button, state)
+        end
     end
     wipe(changed)
     wipe(ranges)
@@ -303,7 +336,7 @@ end
 -- A bar becoming visible runs the buttons' OnShow -> Update without an
 -- action change. Recheck only that bar, after the native scripts finish.
 local function BarShown(bar)
-    if not (active.desaturate or active.rangeTint or active.subtleProc) then return end
+    if not (active.desaturate or active.rangeTint or active.subtleProc or active.style == "borderless") then return end
     for _, button in ipairs(bar.actionButtons) do
         if buttons[button] then changed[button] = true end
     end
@@ -377,8 +410,8 @@ UI.settings.ActionBars = function(category)
             Settings.CreateCheckbox(category, setting, tooltip)
         end
     end
-    Control("style", "Button appearance", "Square and Borderless fill the whole button with unmasked square spell art. Square adds a thin outline. Native empty slots remain.",
-        {{"native","Native"},{"compact","Compact"},{"borderless","Borderless"},{"square","Square"}})
+    Control("style", "Button appearance", "Compact softens the native frame. Borderless fills the button with the icon, highlights and cooldown swipe.",
+        {{"native","Native"},{"compact","Compact"},{"borderless","Borderless"}})
     Control("keys", "Keybind text", "Compact shortens mouse and numpad bindings. Gamepad glyphs stay native.",
         {{"native","Native"},{"compact","Compact"},{"hidden","Hidden"}})
     Control("keyOpacity", "Keybind opacity", "Opacity of bound keys. Unbound range indicators stay visible.")
@@ -396,10 +429,15 @@ loader:SetScript("OnEvent", function(self, event, ...)
         self:UnregisterEvent(event)
         if InCombatLockdown() then
             self:RegisterEvent("PLAYER_REGEN_ENABLED")
-        elseif UI.initialized.ActionBars then
+        elseif not UI.initialized.ActionBars then
+            UI.Try("ActionBars", "installation", Install)
+        elseif settingsPending then
+            settingsPending = nil
             RequestApply()
         else
-            UI.Try("ActionBars", "installation", Install)
+            for button, state in pairs(buttons) do
+                if state.alert and state.full ~= state.enlarged then ApplyProc(button, state) end
+            end
         end
         return
     elseif event == "UPDATE_BINDINGS" or event == "GAME_PAD_ACTIVE_CHANGED" then
@@ -419,7 +457,7 @@ loader:SetScript("OnEvent", function(self, event, ...)
             end
         end
     elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" then
-        if not active.subtleProc then return end
+        if not active.subtleProc and active.style ~= "borderless" then return end
         procs = true
     else
         all = true
