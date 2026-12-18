@@ -6,6 +6,7 @@ UI.catalog = {
     {key="DamageMeter", title="Damage Meter"},
     {key="SwingTimer", title="Swing Timer"},
     {key="ActionBars", title="Action Bars"},
+    {key="PriceHistory", title="Price History"},
 }
 
 -- Report at the original stack, and retain the error for /nativeui status.
