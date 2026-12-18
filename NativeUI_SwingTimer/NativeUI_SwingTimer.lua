@@ -35,7 +35,11 @@ local function InitializePreferences()
     -- Flatten the previous development version's active appearance once.
     -- Keep old saved data intact; it is no longer used for rendering.
     local previous
-    if type(db.layouts) == "table" then
+    local missing = false
+    for key in pairs(defaults) do
+        if db[key] == nil then missing = true; break end
+    end
+    if missing and type(db.layouts) == "table" then
         local info = C_EditMode.GetLayouts()
         local names = {}
         if EDIT_MODE_MODERN_SYSTEM_MAP then names[#names+1] = "Modern" end
@@ -125,7 +129,7 @@ local function Range(e)
         e.time:SetTextColor(1,0.2,0.2)
     else
         e.title:SetTextColor(e.r,e.g,e.b)
-        if e.coloredTime then e.time:SetTextColor(e.r,e.g,e.b)
+        if not e.showTitle then e.time:SetTextColor(e.r,e.g,e.b)
         else e.time:SetTextColor(1,1,1) end
     end
     Progress(e)
@@ -139,8 +143,9 @@ local function CreateLane(frame, short, r, g, b, sample, sampleTime)
     bar:SetPoint("CENTER", view)
     local track, border = Track(view)
     local e = {frame=frame, view=view, bar=bar, track=track, border=border,
-        title=Label(bar), time=Label(bar), short=short, r=r, g=g, b=b,
+        title=Label(bar), time=Label(bar), r=r, g=g, b=b,
         sample=sample, sampleTime=sampleTime}
+    e.title:SetText(short)
     -- Do not hide the timer itself. OnHide destroys its active swing.
     view:Hide()
     hooksecurefunc(frame.StatusBar.TimeLabel, "SetFormattedText", function() Progress(e) end)
@@ -155,11 +160,11 @@ local function PositionText(e)
     local source = e.frame.StatusBar
     local title, time = e.title, e.time
     local showTitle = source.TypeLabel:IsShown()
-    e.showTime = source.TimeLabel:IsShown()
-    e.coloredTime = not showTitle
+    local showTime = source.TimeLabel:IsShown()
+    if showTime == e.showTime and showTitle == e.showTitle then return end
+    e.showTime, e.showTitle = showTime, showTitle
     title:SetShown(showTitle)
-    time:SetShown(e.showTime)
-    title:SetText(e.short)
+    time:SetShown(showTime)
     title:ClearAllPoints()
     time:ClearAllPoints()
     if showTitle and e.showTime then

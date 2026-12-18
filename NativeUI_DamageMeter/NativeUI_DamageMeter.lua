@@ -149,7 +149,7 @@ local function Skin(window)
     end
 
     local function Opacity()
-        if not panel then return end
+        if background ~= "flat" or not panel then return end
         local alpha = window:GetBackgroundAlpha()
         panel:SetAlpha(alpha)
         spells:SetAlpha(alpha)
