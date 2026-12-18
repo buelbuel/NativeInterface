@@ -46,7 +46,7 @@ The maintainer has confirmed the action-bar module works in game. If a protected
 
 ## Price History (preview)
 
-Install and enable NativeUI and NativeUI_PriceHistory. In Keybindings → AddOns, bind **NativeUI: Show hovered item's price history** (for example Alt+P). Hover an item in the AH or bags and press your binding. Alternatively, use `/nph 11083` for Soul Dust, or paste an item link after `/nph`. No AH replacement, scans, tooltip changes, automation or per-frame updates.
+Install and enable NativeUI and NativeUI_PriceHistory. **Alt + right-click any item row in the Blizzard auction house browse results** to open its chart. Ordinary left- and right-click behavior is preserved. No keybinding setup is required. An optional keybinding under Keybindings → AddOns can open history for a hovered item in other frames, and `/nph 11083` opens Soul Dust directly. The chart opens even before the first data download and displays a missing-data message. No AH replacement, scans, tooltip changes, automation or per-frame updates.
 
 Data by [Umbral Market](https://umbralmarket.com/forever) from Blizzard's Battle.net API. The chart uses copper per unit: daily minimum listed buyout for 7/30/90 days and hourly minimum listed buyout for 24 hours, not completed sales. Missing listings are gaps. History and current prices are for plain item IDs, not specific suffix variants. The chart displays the selected market and snapshot timestamp; do not compare different markets as if they were the same.
 
@@ -59,7 +59,7 @@ Players do not need Go, Git, a terminal or a build environment.
 1. Install the two addon folders from the Price History branch in your WoW Forever AddOns folder.
 2. Start the prebuilt **NativeUI-PriceHistory.exe** (distributed separately) by double-clicking it. It searches standard WoW installation paths; if necessary, paste the installed addon folder path.
 3. Leave the window open or minimized. After the first successful download, reload WoW. The default market is EU / Normal / Horde, and the companion refreshes hourly.
-4. Open an item's history using your configured keybinding or `/nph 11083`.
+4. Alt + right-click an auction browse result. If you have not downloaded any prices yet, the window will show a missing-data message.
 
 No Blizzard credentials or other third-party software are needed. The executable is portable. Run only one companion instance at a time. WoW loads the newly downloaded Data.lua on login or /reload, not while Lua files are already loaded. The local hourly cache is stored next to Data.lua; keep it when updating. A fresh addon install may replace Data.lua with the empty stub; sync again. The preview executable is not digitally signed and has not been tested on a live Windows/WoW installation.
 
