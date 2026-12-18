@@ -7,7 +7,7 @@ A lightweight addon suite for WoW Forever by **masHugac**. Enable **NativeUI** a
 | Minimap | A square map with Blizzard border artwork, quest shading and native controls. |
 | Damage Meter | Compact headers, backgrounds and resize grips for Blizzard’s damage meter. Right-click a headerless meter for controls. |
 | Swing Timer | Separate bars, a combined stack or a single track, driven by Blizzard’s swing timers. |
-| Action Bars (preview) | Compact, square or borderless native buttons, text and optional visual cues. |
+| Action Bars (preview) | Four button styles, compact key labels and optional range, usability and proc cues. |
 
 **Upgrading from a development version?** Replace the existing addon folders rather than extracting over them. Remove `NativeUI_UnitFrames` and any obsolete standalone addon folders. Leave your saved variables in place.
 
@@ -17,8 +17,27 @@ Use **Settings → AddOns → NativeUI** to choose modules and adjust appearance
 
 Swing Timer appearance is shared across layouts and configured on its NativeUI settings page. Use **Edit Mode** to move and resize the native elements. Combined swing presentations follow Main Hand. If it has no position yet, place Main Hand in Edit Mode.
 
-Action Bars styles the eight standard action bars only. Pet, stance, vehicle and special action buttons are unchanged. Configure appearance under NativeUI → Action Bars; changes made in combat apply after combat. Position, size, paging and keybindings remain Blizzard's. Spacing uses Blizzard's native Edit Mode Icon Padding slider (2–10), per bar and per layout. Zero padding is not supported because modifying the secure layout state caused protected-action errors. Square and Borderless remove the rounded native icon mask and fill the existing button; Square adds a thin outline. This experimental module still needs live-client validation.
-
 Run `/nativeui status` to check which modules loaded and see any startup errors.
 
 No external libraries or build tools are required.
+
+## Action Bars
+
+Open **Settings → AddOns → NativeUI → Action Bars**. Blizzard controls positioning, visibility, paging and bindings. Settings changed in combat apply after combat.
+
+NativeUI styles only the eight standard bars. Dedicated pet, stance, vehicle and encounter bars are untouched. When Blizzard pages the main bar to show temporary actions, those buttons keep their main-bar styling.
+
+| Button appearance | Occupied slots |
+| --- | --- |
+| Native | Blizzard’s original mask and artwork. |
+| Compact | The native mask with a lighter decorative frame. |
+| Borderless | Unmasked square icons with an even crop to trim baked-in borders. |
+| Square | The same full-size icons with a thin neutral outline inside each button. |
+
+Empty slots keep Blizzard’s artwork. Keybind text and opacity are independent of button appearance. Compact labels shorten bindings such as **Mouse Button 4** to **M4**. Quick Keybind Mode shows Blizzard’s own labels and page controls. Unbound buttons keep their native range indicator.
+
+You can hide macro names, reveal page controls on hover, tint out-of-range actions, desaturate unusable actions and soften standard proc glows. Compact cooldown text follows Blizzard’s cooldown numbers setting. For the original look, select **Native** for both appearance and keybind text, set opacity to full and turn off the optional effects.
+
+**Spacing** stays in **Edit Mode → Icon Padding** for each bar and layout. Forever’s [slider](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_EditMode/Shared/EditModeSettingDisplayInfo.lua#L81-L89) allows 2–10 units. Its [grid](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_ActionBar/Shared/ActionBar.lua#L93-L116) also enforces a minimum of 2 in both directions. Drawing across the gap would leave visible icon edges that cannot be clicked. NativeUI keeps the native hit areas and grid intact. Use **Borderless** with padding **2** for the closest spacing.
+
+**Live validation is pending.** After updating, reload the UI before testing combat, paging, spell changes and layout switches. If a protected action is blocked, record the first error and which action triggered it.

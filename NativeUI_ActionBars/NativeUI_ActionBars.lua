@@ -18,291 +18,341 @@ db.keyOpacity = math.max(0, math.min(1, db.keyOpacity))
 
 local buttons = {}
 local loader = CreateFrame("Frame")
-local page, pageAlpha
-local appearanceQueued, fullRefreshPending
-local function Known(value)
-    return not issecretvalue(value)
-end
+local page, pageAlpha, hovering
+-- Only the last settings applied outside combat may affect live event handlers.
+local active = {}
 
 local function Edge(button, point)
-    local edge = UI.Smooth(button:CreateTexture(nil, "OVERLAY", nil, 1))
-    edge:SetColorTexture(0.28, 0.26, 0.22, 0.95)
+    local edge = UI.Smooth(button:CreateTexture(nil, "ARTWORK", nil, -1))
+    edge:Hide()
+    edge:SetColorTexture(0.20, 0.20, 0.20, 0.95)
     if point == "TOP" or point == "BOTTOM" then
-        edge:SetPoint(point.."LEFT", button.icon, point.."LEFT")
-        edge:SetPoint(point.."RIGHT", button.icon, point.."RIGHT")
+        edge:SetPoint(point.."LEFT", button, point.."LEFT")
+        edge:SetPoint(point.."RIGHT", button, point.."RIGHT")
         edge:SetHeight(1)
     else
-        edge:SetPoint("TOP"..point, button.icon, "TOP"..point)
-        edge:SetPoint("BOTTOM"..point, button.icon, "BOTTOM"..point)
+        edge:SetPoint("TOP"..point, button, "TOP"..point)
+        edge:SetPoint("BOTTOM"..point, button, "BOTTOM"..point)
         edge:SetWidth(1)
     end
     return edge
 end
 
-local function PrepareArt(button, state)
-    -- Only allocate these cosmetic regions when the options need them.
-    if (db.style == "compact" or db.style == "square") and not state.edges then
+-- Forever's 45x45 template has no icon inset. Leave the icon's anchors
+-- alone: the native cooldown, loss-of-control and charge swipes follow it.
+local function ApplyShape(button, state)
+    local full = active.style == "square" or active.style == "borderless"
+    local icon, mask = button.icon, button.IconMask
+    if full ~= state.full then
+        if full then
+            state.coords = {icon:GetTexCoord()}
+            if state.masked then
+                icon:RemoveMaskTexture(mask)
+                if state.tint then state.tint:RemoveMaskTexture(mask) end
+            end
+            icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        else
+            icon:SetTexCoord(unpack(state.coords))
+            if state.masked then
+                icon:AddMaskTexture(mask)
+                if state.tint then state.tint:AddMaskTexture(mask) end
+            end
+        end
+        state.full = full
+    end
+    if active.style == "square" and not state.edges then
         state.edges = {Edge(button,"TOP"), Edge(button,"BOTTOM"),
             Edge(button,"LEFT"), Edge(button,"RIGHT")}
     end
-    if db.rangeTint and not state.tint then
-        local tint = button:CreateTexture(nil, "ARTWORK", nil, 1)
+    if active.rangeTint and not state.tint then
+        local tint = button:CreateTexture(nil, "ARTWORK", nil, -2)
         tint:SetColorTexture(0.85, 0.05, 0.05, 0.28)
-        tint:SetAllPoints(button.icon)
-        if state.iconMasked and not state.full then tint:AddMaskTexture(button.IconMask) end
+        tint:SetAllPoints(icon)
+        if state.masked and not full then tint:AddMaskTexture(mask) end
         tint:Hide()
         state.tint = tint
     end
 end
 
--- A zero-gap grid is not a zero-gap image while Blizzard's rounded
--- mask and inset artwork are still applied. Expand the existing icon
--- to the existing button, without changing its hit box or container.
-local function ApplyShape(button, state)
-    local full = db.style == "square" or db.style == "borderless"
-    state.style = db.style
-    if full == state.full then return end
-    local icon, mask = button.icon, button.IconMask
-    if full then
-        if state.iconMasked then
-            icon:RemoveMaskTexture(mask)
-            if state.tint then state.tint:RemoveMaskTexture(mask) end
-        end
-        icon:ClearAllPoints()
-        icon:SetAllPoints(button)
-        -- Spell art itself often contains a baked-in decorative border.
-        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    else
-        icon:ClearAllPoints()
-        if state.iconWidth > 0 and state.iconHeight > 0 then
-            icon:SetSize(state.iconWidth, state.iconHeight)
-        end
-        for _, point in ipairs(state.iconPoints) do icon:SetPoint(unpack(point)) end
-        icon:SetTexCoord(unpack(state.iconCoords))
-        if state.iconMasked then
-            icon:AddMaskTexture(mask)
-            if state.tint then state.tint:AddMaskTexture(mask) end
-        end
-    end
-    state.full = full
-end
-
 local function ApplyArt(button, state)
     local occupied = button.icon:IsShown()
-    if not Known(occupied) then return end
-    -- Keep native empty-slot art and all pressed, checked, highlight,
-    -- equipped-item and spell FX textures.
-    button.NormalTexture:SetAlpha(occupied and state.style ~= "native" and 0 or state.normalAlpha)
-    button.SlotArt:SetAlpha(occupied and state.full and 0 or state.slotArtAlpha)
-    button.SlotBackground:SetAlpha(occupied and state.full and 0 or state.slotBackgroundAlpha)
+    local style = not issecretvalue(occupied) and occupied and active.style or "native"
+    if state.style == style then return end
+    -- Only fade decoration. Blizzard owns empty slots, button states,
+    -- equipped borders, flash, cooldowns and all spell effects.
+    local normal = state.normalAlpha
+    if style == "compact" then normal = normal * 0.35
+    elseif style ~= "native" then normal = 0 end
+    button.NormalTexture:SetAlpha(normal)
+    local bare = style == "square" or style == "borderless"
+    button.SlotArt:SetAlpha(bare and 0 or state.slotArtAlpha)
+    button.SlotBackground:SetAlpha(bare and 0 or state.slotBackgroundAlpha)
     if state.edges then
-        for _, edge in ipairs(state.edges) do
-            edge:SetShown(occupied and (state.style == "compact" or state.style == "square"))
-        end
+        for _, edge in ipairs(state.edges) do edge:SetShown(style == "square") end
     end
-    if state.tint then
-        if not db.rangeTint then state.outOfRange = nil end
-        state.tint:SetShown(occupied and db.rangeTint and state.outOfRange == true)
-    end
+    state.style = style
 end
 
-local function ApplyHotkey(button, state)
-    local hotkey = button.HotKey
-    local key = button.bindingAction and GetBindingKey(button.bindingAction)
-    if not key then key = GetBindingKey("CLICK "..button:GetName()..":LeftButton") end
-    -- Gamepad glyphs need Blizzard's original font size and anchor.
-    local gamepad = key and IsBindingForGamePad(key)
-    local compact = db.keys == "compact" and not gamepad
-    local size = compact and math.max(8, state.keySize - 2) or state.keySize
-    if state.keyFont then hotkey:SetFont(state.keyFont, size, state.keyFlags) end
-    local x, y = button.hotkeyTextKeyboardX or 0, button.hotkeyTextKeyboardY or 0
-    if gamepad then
-        x, y = button.hotkeyTextGamepadX or 0, button.hotkeyTextGamepadY or 0
-    elseif compact then
-        x, y = -2, -2
+local function ShortKey(key)
+    local short = key:gsub("BUTTON(%d+)$","M%1"):gsub("NUMPAD(%d+)$","N%1")
+        :gsub("MOUSEWHEELUP$","MW+"):gsub("MOUSEWHEELDOWN$","MW-")
+    if short == key then return GetBindingText(key, 1) end
+    return (short:gsub("CTRL%-","C"):gsub("SHIFT%-","S"):gsub("ALT%-","A"))
+end
+
+-- Blizzard reads HotKey:GetText() during Update and range checks. Keep
+-- that string, its anchors, the unbound range dot and gamepad glyphs intact.
+local function ApplyHotkey(button, state, editing)
+    local key = GetBindingKey(button.bindingAction)
+    if not issecretvalue(key) and not key then
+        key = GetBindingKey("CLICK "..button:GetName()..":LeftButton")
     end
-    hotkey:SetPoint("TOPRIGHT", button, "TOPRIGHT", x, y)
-    hotkey:SetAlpha(db.keys == "hidden" and 0 or db.keyOpacity * state.keyAlpha)
+    if issecretvalue(key) then key = nil end
+    local compact = key ~= nil and not editing and active.keys == "compact" and not IsBindingForGamePad(key)
+    if compact then
+        if not state.label then
+            local parent = button.TextOverlayContainer
+            local label = parent:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
+            local _, height = button.HotKey:GetFont()
+            label:SetFontHeight(math.max(8, height - 2))
+            label:SetPoint("TOPLEFT", parent, "TOPLEFT", 2, -2)
+            label:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -2)
+            label:SetJustifyH("RIGHT")
+            label:SetWordWrap(false)
+            state.label = label
+        end
+        if state.key ~= key then
+            state.label:SetText(ShortKey(key))
+            state.key = key
+        end
+        state.label:SetAlpha(active.keyOpacity * state.keyAlpha)
+    end
+    if state.label and state.compact ~= compact then state.label:SetShown(compact) end
+    state.compact = compact
+    local alpha = state.keyAlpha
+    if key and not editing then
+        alpha = (compact or active.keys == "hidden") and 0 or active.keyOpacity * alpha
+    end
+    button.HotKey:SetAlpha(alpha)
+end
+
+local function ApplyRange(button, state, outOfRange)
+    if state.compact then
+        -- Sample after Blizzard has colored the binding, even with tint off.
+        local r, g, b = button.HotKey:GetVertexColor()
+        if not hasanysecretvalues(r, g, b) and r then state.label:SetVertexColor(r, g, b) end
+    end
+    if not state.tint then return end
+    local occupied = button.icon:IsShown()
+    local slot = button.action
+    if not active.rangeTint or hasanysecretvalues(occupied, slot) or not occupied or not slot then
+        outOfRange = false
+    elseif outOfRange == nil then
+        local inRange = C_ActionBar.IsActionInRange(slot)
+        outOfRange = not issecretvalue(inRange) and inRange == false
+    end
+    if state.outOfRange ~= outOfRange then
+        state.tint:SetShown(outOfRange)
+        state.outOfRange = outOfRange
+    end
 end
 
 local function ApplyProc(button, state)
-    -- Only dim the standard alert. Assisted-combat and all other native
-    -- alerts retain their original animations, state and visibility.
+    -- Forever creates the standard alert on first use and retains it.
     local alert = button.SpellActivationAlert
-    if not alert then return end
-    if state.alert ~= alert then
-        state.alert, state.alertAlpha = alert, alert:GetAlpha()
+    if active.subtleProc and alert and state.alert ~= alert then
+        local alpha = alert:GetAlpha()
+        if issecretvalue(alpha) then return end
+        state.alert, state.alertAlpha = alert, alpha
+        alert:SetAlpha(alpha * 0.55)
+    elseif not active.subtleProc and state.alert then
+        state.alert:SetAlpha(state.alertAlpha)
+        state.alert = nil
     end
-    alert:SetAlpha(db.subtleProc and state.alertAlpha * 0.55 or state.alertAlpha)
 end
 
-local function ApplyUsable(button, state, usable, noMana)
-    if not db.desaturate and not state.desaturated then return end
-    if not Known(usable) or not Known(noMana) or not Known(button.action) then return end
-    if not button.action then return end
-    if usable == nil or noMana == nil then
-        usable, noMana = C_ActionBar.IsUsableAction(button.action)
+local function ApplyUsable(button, state, gray)
+    if not active.desaturate and not state.desaturated then return end
+    local slot, occupied = button.action, button.icon:IsShown()
+    if hasanysecretvalues(slot, occupied) or not slot or not occupied then return end
+    if active.desaturate and gray == nil then
+        local usable, noMana = C_ActionBar.IsUsableAction(slot)
+        if hasanysecretvalues(usable, noMana) then return end
+        gray = not usable and not noMana
     end
-    local locked = false
-    if C_LevelLink then locked = C_LevelLink.IsActionLocked(button.action) end
-    local occupied = button.icon:IsShown()
-    if not Known(usable) or not Known(noMana) or not Known(locked) or not Known(occupied) then return end
-    -- Keep native mana tint and level-link locks. Restore only our own change.
-    local gray = db.desaturate and not usable and not noMana and occupied
-    if gray then
+    if active.desaturate and gray then
+        -- Native Update resets desaturation, even for an unchanged slot.
         button.icon:SetDesaturated(true)
         state.desaturated = true
     elseif state.desaturated then
+        local locked = C_LevelLink and C_LevelLink.IsActionLocked(slot)
+        if issecretvalue(locked) then return end
         button.icon:SetDesaturated(locked == true)
         state.desaturated = nil
     end
 end
 
-local function ApplyText(button, state)
-    button.Name:SetAlpha(db.hideMacros and 0 or state.nameAlpha)
-    local text = button.cooldown:GetCountdownFontString()
-    if not text then return end
-    if state.countdown ~= text then
-        state.countdown = text
-        state.cdFont, state.cdSize, state.cdFlags = text:GetFont()
-    end
-    if state.cdFont then
-        local size = db.compactCooldown and math.max(9, state.cdSize - 2) or state.cdSize
-        text:SetFont(state.cdFont, size, state.cdFlags)
-    end
-    -- The native cooldown CVar still controls whether numbers are shown.
-end
-
 local function ApplyPage()
-    if page then page:SetAlpha(db.hidePage and 0 or pageAlpha) end
+    local hide = active.hidePage and not hovering and not KeybindFrames_InQuickKeybindMode()
+    page:SetAlpha(hide and 0 or pageAlpha)
 end
 
-local function ApplySettings()
+local function ApplySettings(key)
+    local editing = KeybindFrames_InQuickKeybindMode()
+    if key then active[key] = db[key] else active = CopyTable(db) end
+    if not key or key == "hidePage" then ApplyPage() end
+    if key == "hidePage" then return end
     for button, state in pairs(buttons) do
-        PrepareArt(button, state)
-        ApplyShape(button, state)
-        ApplyArt(button, state)
-        ApplyHotkey(button, state)
-        ApplyText(button, state)
-        ApplyProc(button, state)
-        ApplyUsable(button, state)
+        if not key or key == "style" or key == "rangeTint" then
+            ApplyShape(button, state)
+            ApplyArt(button, state)
+        end
+        if not key or key == "keys" or key == "keyOpacity" then
+            ApplyHotkey(button, state, editing)
+        end
+        if not key or key == "keys" or key == "rangeTint" then ApplyRange(button, state) end
+        if not key or key == "hideMacros" then
+            button.Name:SetAlpha(active.hideMacros and 0 or state.nameAlpha)
+        end
+        if not key or key == "compactCooldown" then
+            local text = button.cooldown:GetCountdownFontString()
+            if active.compactCooldown and not state.cdSize then
+                local _, height = text:GetFont()
+                state.cdSize = height
+                text:SetFontHeight(math.max(9, state.cdSize - 2))
+            elseif not active.compactCooldown and state.cdSize then
+                text:SetFontHeight(state.cdSize)
+                state.cdSize = nil
+            end
+        end
+        if not key or key == "subtleProc" then ApplyProc(button, state) end
+        if not key or key == "desaturate" then ApplyUsable(button, state) end
     end
-    ApplyPage()
+end
+
+local function RequestApply(key)
+    if not UI.initialized.ActionBars then return end
+    if InCombatLockdown() then
+        loader:RegisterEvent("PLAYER_REGEN_ENABLED")
+    else
+        UI.Try("ActionBars", "appearance", function() ApplySettings(key) end)
+    end
+end
+
+-- Collect the native notifications for a frame. A range or usability
+-- change only affects that slot, which may be displayed on several bars.
+local changed, ranges, unusable = {}, {}, {}
+local queued, all, bindings, procs
+
+local function Refresh()
+    queued = false
+    if bindings then
+        bindings = false
+        if InCombatLockdown() then
+            -- A device switch can replace the binding while cosmetics are
+            -- deferred. Show Blizzard's current glyph until we can rebuild.
+            for button, state in pairs(buttons) do
+                if state.compact then
+                    state.label:SetAlpha(0)
+                    button.HotKey:SetAlpha(state.keyAlpha)
+                end
+            end
+        end
+        RequestApply("keys")
+        ApplyPage()
+    end
+    local scan = all or procs or next(ranges) or next(unusable)
+    for button in pairs(scan and buttons or changed) do
+        local state = buttons[button]
+        local slot = button.action
+        if issecretvalue(slot) then slot = nil end
+        local update = all or changed[button]
+        if update then ApplyArt(button, state) end
+        if update or ranges[slot] ~= nil then ApplyRange(button, state, ranges[slot]) end
+        if update or unusable[slot] ~= nil then ApplyUsable(button, state, unusable[slot]) end
+        if active.subtleProc and (update or procs) then ApplyProc(button, state) end
+    end
+    wipe(changed)
+    wipe(ranges)
+    wipe(unusable)
+    all, procs = false, false
+end
+
+local function RunRefresh()
+    UI.Try("ActionBars", "appearance", Refresh)
+end
+
+local function Queue()
+    if queued then return end
+    queued = true
+    C_Timer.After(0, RunRefresh)
+end
+
+local function ActionChanged(_, button)
+    if not issecretvalue(button) and buttons[button] then
+        changed[button] = true
+        Queue()
+    end
+end
+
+local function BindingsChanged()
+    bindings = true
+    Queue()
+end
+
+-- A bar becoming visible runs the buttons' OnShow -> Update without an
+-- action change. Recheck only that bar, after the native scripts finish.
+local function BarShown(bar)
+    if not (active.desaturate or active.rangeTint or active.subtleProc) then return end
+    for _, button in ipairs(bar.actionButtons) do
+        if buttons[button] then changed[button] = true end
+    end
+    Queue()
 end
 
 local function Skin(button)
-    if buttons[button] then return end
-    local font, size, flags = button.HotKey:GetFont()
     local icon = button.icon
-    local points = {}
-    for i = 1, icon:GetNumPoints() do points[i] = {icon:GetPoint(i)} end
     local masked = false
-    for i = 1, icon:GetNumMaskTextures() do
-        if icon:GetMaskTexture(i) == button.IconMask then masked = true; break end
+    local count = icon:GetNumMaskTextures()
+    local normalAlpha, keyAlpha = button.NormalTexture:GetAlpha(), button.HotKey:GetAlpha()
+    if hasanysecretvalues(count, normalAlpha, keyAlpha) then return end
+    for i = 1, count do
+        local mask = icon:GetMaskTexture(i)
+        if issecretvalue(mask) then return end
+        if mask == button.IconMask then masked = true; break end
     end
-    local state = {
-        style = "native", full = false, iconMasked = masked,
-        iconPoints = points, iconWidth = icon:GetWidth(), iconHeight = icon:GetHeight(),
-        iconCoords = {icon:GetTexCoord()},
+    buttons[button] = {
+        style = "native", full = false, masked = masked,
         slotArtAlpha = button.SlotArt:GetAlpha(), slotBackgroundAlpha = button.SlotBackground:GetAlpha(),
-        normalAlpha = button.NormalTexture:GetAlpha(),
-        keyFont = font, keySize = size, keyFlags = flags,
-        keyAlpha = button.HotKey:GetAlpha(), nameAlpha = button.Name:GetAlpha(),
-        action = Known(button.action) and button.action or nil,
+        normalAlpha = normalAlpha, keyAlpha = keyAlpha, nameAlpha = button.Name:GetAlpha(),
     }
-    buttons[button] = state
-    -- All allocations and anchor changes happen outside combat.
-    PrepareArt(button, state)
 end
 
 local function Install()
-    -- Forever creates all buttons up front on these eight normal bars.
-    local bars = {MainActionBar, MultiBarBottomLeft, MultiBarBottomRight,
-        MultiBarRight, MultiBarLeft, MultiBar5, MultiBar6, MultiBar7}
-    for _, bar in ipairs(bars) do
+    for _, bar in ipairs({MainActionBar, MultiBarBottomLeft, MultiBarBottomRight,
+        MultiBarRight, MultiBarLeft, MultiBar5, MultiBar6, MultiBar7}) do
         for _, button in ipairs(bar.actionButtons) do Skin(button) end
+        bar:HookScript("OnShow", BarShown)
     end
     assert(next(buttons), "Blizzard action buttons unavailable")
     page = MainActionBar.ActionBarPageNumber
-    if page then
-        pageAlpha = page:GetAlpha()
-        -- Hidden page controls still respond to native mouse/key actions.
-        -- Reveal them on hover so the arrow hit targets are never a mystery.
-        for _, arrow in ipairs({page.UpButton, page.DownButton}) do
-            arrow:HookScript("OnEnter", function()
-                if db.hidePage then page:SetAlpha(pageAlpha) end
-            end)
-            arrow:HookScript("OnLeave", ApplyPage)
-        end
+    pageAlpha = page:GetAlpha()
+    for _, arrow in ipairs({page.UpButton, page.DownButton}) do
+        arrow:HookScript("OnEnter", function() hovering = true; ApplyPage() end)
+        arrow:HookScript("OnLeave", function() hovering = false; ApplyPage() end)
     end
     ApplySettings()
-    UI.initialized.ActionBars = true
-    -- Observe Blizzard events instead of attaching methods to protected
-    -- buttons or running appearance changes inside its secure update stack.
+    -- UpdateAction emits this after UpdateShownButtons, including paging,
+    -- shapeshifting and drag/drop. Never hook or call the secure methods.
+    EventRegistry:RegisterCallback("ActionButton.OnActionChanged", ActionChanged, loader)
+    EventRegistry:RegisterCallback("ActionButton.OnAssistedCombatRotationFrameChanged", ActionChanged, loader)
+    EventRegistry:RegisterCallback("QuickKeybindFrame.QuickKeybindModeEnabled", BindingsChanged, loader)
+    EventRegistry:RegisterCallback("QuickKeybindFrame.QuickKeybindModeDisabled", BindingsChanged, loader)
     for _, event in ipairs({
-        "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED",
-        "UPDATE_BONUS_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM", "UPDATE_OVERRIDE_ACTIONBAR",
-        "UPDATE_BINDINGS", "GAME_PAD_ACTIVE_CHANGED", "EDIT_MODE_LAYOUTS_UPDATED",
-        "ACTION_USABLE_CHANGED", "ACTION_RANGE_CHECK_UPDATE",
-        "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
+        "PLAYER_ENTERING_WORLD", "SPELL_UPDATE_ICON", "UPDATE_BINDINGS", "GAME_PAD_ACTIVE_CHANGED",
+        "ACTION_USABLE_CHANGED", "ACTION_RANGE_CHECK_UPDATE", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW",
     }) do loader:RegisterEvent(event) end
-end
-
-local function RefreshAppearance()
-    appearanceQueued = false
-    if not UI.initialized.ActionBars then return end
-    local combat = InCombatLockdown()
-    for button, state in pairs(buttons) do
-        local action = button.action
-        if not Known(action) then
-            state.action, state.outOfRange = nil, nil
-        elseif state.action ~= action or not button:IsVisible() then
-            state.action, state.outOfRange = action, nil
-        end
-        -- Only texture/color/alpha updates during combat. No button
-        -- attributes, anchors, grid fields, or native layout methods.
-        ApplyArt(button, state)
-        ApplyProc(button, state)
-        ApplyUsable(button, state)
-        if not combat then
-            ApplyHotkey(button, state)
-            ApplyText(button, state)
-        end
-    end
-end
-
-local function QueueAppearance()
-    if appearanceQueued then return end
-    appearanceQueued = true
-    C_Timer.After(0, function()
-        UI.Try("ActionBars", "appearance", RefreshAppearance)
-    end)
-end
-
-local function UpdateRange(action, inRange, checksRange)
-    if not db.rangeTint or not Known(action) then return end
-    for button, state in pairs(buttons) do
-        if state.tint and Known(button.action) and button.action == action then
-            if state.action ~= action then state.action = action end
-            if Known(inRange) and Known(checksRange) then
-                state.outOfRange = checksRange == true and inRange == false
-            else
-                state.outOfRange = nil
-            end
-            local occupied = button.icon:IsShown()
-            state.tint:SetShown(Known(occupied) and occupied and state.outOfRange == true)
-        end
-    end
-end
-
-local function RequestApply()
-    if not UI.initialized.ActionBars then return end
-    if InCombatLockdown() then
-        fullRefreshPending = true
-        loader:RegisterEvent("PLAYER_REGEN_ENABLED")
-    else
-        UI.Try("ActionBars", "appearance", ApplySettings)
-    end
+    UI.initialized.ActionBars = true
 end
 
 UI.settings.ActionBars = function(category)
@@ -313,7 +363,7 @@ UI.settings.ActionBars = function(category)
             kind, name, defaults[key], function() return db[key] end, function(value)
                 if db[key] == value then return end
                 db[key] = value
-                RequestApply()
+                RequestApply(key)
             end)
         if choices then
             Settings.CreateDropdown(category, setting, function()
@@ -329,15 +379,15 @@ UI.settings.ActionBars = function(category)
     end
     Control("style", "Button appearance", "Square and Borderless fill the whole button with unmasked square spell art. Square adds a thin outline. Native empty slots remain.",
         {{"native","Native"},{"compact","Compact"},{"borderless","Borderless"},{"square","Square"}})
-    Control("keys", "Keybind text", "Compact uses smaller keyboard labels; gamepad glyphs stay native.",
+    Control("keys", "Keybind text", "Compact shortens mouse and numpad bindings. Gamepad glyphs stay native.",
         {{"native","Native"},{"compact","Compact"},{"hidden","Hidden"}})
-    Control("keyOpacity", "Keybind opacity", "Opacity of native keybind and range text.")
-    Control("hideMacros", "Hide macro names", "Hide the action name text, not item counts or charges.")
+    Control("keyOpacity", "Keybind opacity", "Opacity of bound keys. Unbound range indicators stay visible.")
+    Control("hideMacros", "Hide macro names", "Hide action names while keeping item counts and charges visible.")
     Control("rangeTint", "Out-of-range tint", "Add a subtle red overlay when Blizzard reports an action out of range.")
     Control("desaturate", "Desaturate unusable actions", "Keep native mana tint and level-link lock indicators.")
     Control("subtleProc", "Subtle proc glow", "Dim standard spell activation alerts without changing their animations.")
-    Control("hidePage", "Hide page controls", "Show the native page arrows and number on mouseover.")
-    Control("compactCooldown", "Compact cooldown text", "Use a smaller native countdown font; never change cooldown calculations.")
+    Control("hidePage", "Hide page controls", "Reveal the page arrows and number on mouseover or in Quick Keybind Mode.")
+    Control("compactCooldown", "Compact cooldown text", "Use smaller text when Blizzard shows cooldown numbers.")
 end
 
 loader:RegisterEvent("PLAYER_LOGIN")
@@ -346,22 +396,33 @@ loader:SetScript("OnEvent", function(self, event, ...)
         self:UnregisterEvent(event)
         if InCombatLockdown() then
             self:RegisterEvent("PLAYER_REGEN_ENABLED")
-        elseif not UI.initialized.ActionBars then
-            UI.Try("ActionBars", "installation", Install)
-        elseif fullRefreshPending then
-            fullRefreshPending = false
-            UI.Try("ActionBars", "appearance", ApplySettings)
+        elseif UI.initialized.ActionBars then
+            RequestApply()
         else
-            QueueAppearance()
+            UI.Try("ActionBars", "installation", Install)
         end
+        return
+    elseif event == "UPDATE_BINDINGS" or event == "GAME_PAD_ACTIVE_CHANGED" then
+        return BindingsChanged()
     elseif event == "ACTION_RANGE_CHECK_UPDATE" then
-        UpdateRange(...)
+        if not active.rangeTint and active.keys ~= "compact" then return end
+        local slot, inRange, checksRange = ...
+        if issecretvalue(slot) then return end
+        ranges[slot] = not hasanysecretvalues(checksRange, inRange) and checksRange and not inRange
     elseif event == "ACTION_USABLE_CHANGED" then
-        if db.desaturate then QueueAppearance() end
-    elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
-        if db.subtleProc then QueueAppearance() end
+        if not active.desaturate then return end
+        local changes = ...
+        if issecrettable(changes) then return end
+        for _, change in ipairs(changes) do
+            if not issecrettable(change) and not hasanysecretvalues(change.slot, change.usable, change.noMana) then
+                unusable[change.slot] = not change.usable and not change.noMana
+            end
+        end
+    elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" then
+        if not active.subtleProc then return end
+        procs = true
     else
-        if InCombatLockdown() then self:RegisterEvent("PLAYER_REGEN_ENABLED") end
-        QueueAppearance()
+        all = true
     end
+    Queue()
 end)
