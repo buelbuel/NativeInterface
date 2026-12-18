@@ -1,7 +1,2 @@
 .DS_Store
 Thumbs.db
-
-NativeUI_PriceHistory/.hourly-*.json
-NativeUI_PriceHistory/.nph-*
-tools/pricehistory/pricehistory
-tools/pricehistory/pricehistory.exe

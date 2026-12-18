@@ -1,3 +1,0 @@
--- Replaced locally by the pricehistory companion. Do not commit generated prices.
-local _, ns = ...
-ns.data = nil
