@@ -46,3 +46,7 @@ You can hide macro names, reveal page controls on hover, tint out-of-range actio
 Range and usability updates follow Blizzard’s [visible slot registrations](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_ActionBar/Shared/ActionButton.lua). NativeUI batches changes until the native handlers finish and reads the [active alert list](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_ActionBar/Shared/ActionButtonSpellAlerts.lua) for new glows. It leaves secure button methods, attributes and grid settings alone.
 
 Check login, paging, forms, Quick Keybind, Edit Mode and combat after updating. If a protected action is blocked, record the first error and which action triggered it.
+
+## Releases
+
+Download the addon from [GitHub Releases](https://github.com/buelbuel/NativeUI/releases). See [CHANGELOG.md](CHANGELOG.md) for user-facing changes. The addon ZIP contains only installable addon folders. Release notes use the latest changelog entry and can be copied directly to CurseForge.
