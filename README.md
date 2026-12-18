@@ -46,34 +46,23 @@ The maintainer has confirmed the action-bar module works in game. If a protected
 
 ## Price History (preview)
 
-Install and enable NativeUI and NativeUI_PriceHistory. In Keybindings → NativeUI Price History, bind **Show hovered item's price history** (for example Alt+P). Hover an item in the AH or bags and press your binding. Alternatively, use `/nph 11083` for Soul Dust, or paste an item link after `/nph`. No AH replacement, scans, tooltip changes, automation or per-frame updates.
+Install and enable NativeUI and NativeUI_PriceHistory. In Keybindings → AddOns, bind **NativeUI: Show hovered item's price history** (for example Alt+P). Hover an item in the AH or bags and press your binding. Alternatively, use `/nph 11083` for Soul Dust, or paste an item link after `/nph`. No AH replacement, scans, tooltip changes, automation or per-frame updates.
 
 Data by [Umbral Market](https://umbralmarket.com/forever) from Blizzard's Battle.net API. The chart uses copper per unit: daily minimum listed buyout for 7/30/90 days and hourly minimum listed buyout for 24 hours, not completed sales. Missing listings are gaps. History and current prices are for plain item IDs, not specific suffix variants. The chart displays the selected market and snapshot timestamp; do not compare different markets as if they were the same.
 
 The companion downloads a whole auction house in two bulk data requests, plus market discovery. Daily history is available on the first successful sync. The 24-hour chart builds from hourly snapshots while the companion runs; the first sync has only one hourly point. This avoids thousands of item-specific requests. The provider may have fewer than 90 days of history. Data is decoded and prepared outside WoW; the addon loads compact strings and only decodes the chosen series when you open or change a chart.
 
-### Companion
+### Companion (Windows)
 
-Requires Go 1.22+ to build, but the resulting executable has no third-party dependencies. From the repository:
+Players do not need Go, Git, a terminal or a build environment.
 
-```sh
-cd tools/pricehistory
-go build -o pricehistory .
-go test ./...
-````
+1. Install the two addon folders from the Price History branch in your WoW Forever AddOns folder.
+2. Start the prebuilt **NativeUI-PriceHistory.exe** (distributed separately) by double-clicking it. It searches standard WoW installation paths; if necessary, paste the installed addon folder path.
+3. Leave the window open or minimized. After the first successful download, reload WoW. The default market is EU / Normal / Horde, and the companion refreshes hourly.
+4. Open an item's history using your configured keybinding or `/nph 11083`.
 
-Windows (PowerShell; build with `go build -o pricehistory.exe .`):
+No Blizzard credentials or other third-party software are needed. The executable is portable. Run only one companion instance at a time. WoW loads the newly downloaded Data.lua on login or /reload, not while Lua files are already loaded. The local hourly cache is stored next to Data.lua; keep it when updating. A fresh addon install may replace Data.lua with the empty stub; sync again. The preview executable is not digitally signed and has not been tested on a live Windows/WoW installation.
 
-```powershell
-.\pricehistory.exe -addon 'C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\NativeUI_PriceHistory' -region eu -ruleset normal -faction horde -watch
-````
-
-macOS/Linux (adjust the installed addon path):
-
-```sh
-./pricehistory -addon "/Applications/World of Warcraft/_forever_/Interface/AddOns/NativeUI_PriceHistory" -region eu -ruleset normal -faction horde -watch
-````
-
-Omit `-watch` for a single sync. Watch mode refreshes once per hour; stop with Ctrl+C. Choose `eu` or `us`, `normal`, `pvp`, `rp`, or `rppvp`, and `horde`, `alliance`, or `neutral`. Only one selected auction house is exported at a time. Use the same options each time for a continuous hourly history. Run `/reload` after a successful sync to load the updated Data.lua. WoW cannot read live HTTP responses or reload Lua files during play. The companion replaces the installed module's Data.lua and keeps its hourly cache locally alongside it. Do not commit generated prices. A fresh addon install may replace that file with the empty stub; sync again. No login, API key, personal data or auction uploads.
+Developer-only source and build instructions: [tools/pricehistory](tools/pricehistory/README.md).
 
 Preview: the new module has not yet been validated in the live Forever client.
