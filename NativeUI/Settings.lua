@@ -36,7 +36,7 @@ local function Module(root, overview, category, layout, module, guid)
     if not UI.modules[key] then
         Header(layout, "Enable in NativeUI and reload.")
     else
-        UI.settings[key](category)
+        UI.settings[key](category, layout)
     end
 end
 
