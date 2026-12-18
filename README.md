@@ -11,6 +11,8 @@ A lightweight addon suite for WoW Forever by **masHugac**. Enable **NativeUI** a
 
 **Upgrading from a development version?** Replace the existing addon folders rather than extracting over them. Remove `NativeUI_UnitFrames` and any obsolete standalone addon folders. Leave your saved variables in place.
 
+**Former NativeUI Economy users:** Economy is now a separate addon, [NativeEconomy](https://github.com/buelbuel/NativeEconomy). Before logging in, back up `WTF`, follow NativeEconomy's migration instructions and move the old `NativeUI_PriceHistory` folder out of AddOns. Do not delete its SavedVariables.
+
 ## In-game settings
 
 Use **Settings → AddOns → NativeUI** to choose modules and adjust appearance. Reload after enabling or disabling modules. Enable Blizzard’s own damage meter and swing timer to use those modules.
