@@ -1,7 +1,13 @@
 local UI = NativeUI
 local db = UI.Register("Minimap")
 if not db then return end
-db.hideCompartment = db.hideCompartment == true
+local positions = {
+    {"TOPLEFT", "Top Left"}, {"TOPRIGHT", "Top Right"},
+    {"BOTTOMLEFT", "Bottom Left"}, {"BOTTOMRIGHT", "Bottom Right"}, {"HIDDEN", "Hidden"},
+}
+db.compartmentPosition = db.compartmentPosition or (db.hideCompartment and "HIDDEN" or "TOPRIGHT")
+db.hideCompartment = nil
+db.consolidateButtons = db.consolidateButtons == true
 local events = CreateFrame("Frame")
 local MASK = "Interface\\ChatFrame\\ChatFrameBackground"
 local border, queued, layoutRunning
@@ -197,22 +203,182 @@ local function ScanChildren(parent, ...)
     end
 end
 
+local compartment = AddonCompartmentFrame
+local controls = {}
+local function WatchControl(frame)
+    if not frame then return end
+    controls[#controls + 1] = frame
+    local function Changed() ScheduleWork(false, true) end
+    frame:HookScript("OnShow", Changed)
+    frame:HookScript("OnHide", Changed)
+    frame:HookScript("OnSizeChanged", Changed)
+end
+
+-- Work in minimap units. The header can flip and the Diel frame scales inversely.
+local function PositionCompartment()
+    if not compartment:IsShown() then return end
+    local mx, my = Minimap:GetCenter()
+    local scale = Minimap:GetEffectiveScale()
+    if not mx or scale <= 0 then return end
+    local position = db.compartmentPosition
+    local sx = position:find("LEFT") and -1 or 1
+    local sy = position:find("TOP") and 1 or -1
+    local ratio = compartment:GetEffectiveScale() / scale
+    local w, h = compartment:GetWidth()*ratio/2, compartment:GetHeight()*ratio/2
+    local gap = 4*ratio
+    local x = sx*(Minimap:GetWidth()/2 - w - gap)
+    local y = sy*(Minimap:GetHeight()/2 - h - gap)
+    -- Slide along the side, clearing the far edge of each intersecting control.
+    for pass = 1, #controls do
+        local previous = y
+        for _, frame in ipairs(controls) do
+            if frame:IsShown() then
+                local cx, cy = frame:GetCenter()
+                if cx then
+                    local r = frame:GetEffectiveScale()/scale
+                    local dx = frame:GetWidth()*r/2 + w + gap
+                    local dy = frame:GetHeight()*r/2 + h + gap
+                    cx, cy = cx*r - mx, cy*r - my
+                    if abs(x-cx) < dx and abs(y-cy) < dy then y = cy - sy*dy end
+                end
+            end
+        end
+        if previous == y then break end
+    end
+    Anchor(compartment, x, y)
+end
+
+local names, owned, hidden = {}, {}, {}
+local updating, ready
+local function Key(name)
+    return name:gsub("|cn[^:]+:", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower():gsub("[%s_-]", "")
+end
+
+local function Entry(frame, name)
+    local obj = frame.dataObject
+    return {
+        text = name,
+        icon = obj.icon,
+        func = function(_, input)
+            local click = frame:GetScript("OnClick")
+            if click then click(frame, input.buttonName, false) end
+        end,
+        funcOnEnter = function(row)
+            if obj.OnTooltipShow then
+                GameTooltip:SetOwner(row, "ANCHOR_LEFT")
+                obj.OnTooltipShow(GameTooltip)
+                GameTooltip:Show()
+            elseif obj.OnEnter then obj.OnEnter(row) end
+        end,
+        funcOnLeave = function(row)
+            if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+            if obj.OnLeave then obj.OnLeave(row) end
+        end,
+    }
+end
+
+-- Forever exposes RegisterAddon but no unregister. Remove only our exact tables.
+local function SyncButtons()
+    local entries = compartment.registeredAddons
+    local enabled = ready and db.consolidateButtons and db.compartmentPosition ~= "HIDDEN"
+    if (not enabled or not next(names)) and not next(owned) and not next(hidden) then return end
+    local existing, present, wanted = {}, {}, {}
+    for _, entry in ipairs(entries) do
+        present[entry] = true
+        if not owned[entry] then existing[Key(entry.text)] = true end
+    end
+    if enabled then
+        for frame, name in pairs(names) do
+            local obj = frame.dataObject
+            if (frame:IsShown() or hidden[frame]) and not frame:IsProtected()
+                and frame:GetParent() == Minimap and frame:IsEnabled()
+                and not (frame.db and frame.db.hide) and obj and type(obj.OnClick) == "function"
+                and frame:GetScript("OnClick") and not frame:GetScript("OnMouseWheel") then
+                local key = Key(name)
+                local title
+                if C_AddOns.IsAddOnLoaded(name) then title = select(2, C_AddOns.GetAddOnInfo(name)) end
+                -- Only a known LibDBIcon registration proves equivalent actions.
+                if frame.compartmentData and present[frame.compartmentData]
+                    and type(frame.compartmentData.func) == "function" then
+                    wanted[frame] = frame.compartmentData
+                elseif not existing[key] and not (title and existing[Key(title)]) then
+                    wanted[frame] = true
+                    existing[key] = true
+                end
+            end
+        end
+    end
+    local changed
+    for i = #entries, 1, -1 do
+        local entry = entries[i]
+        local frame = owned[entry]
+        if frame then
+            if wanted[frame] == true then
+                wanted[frame] = entry
+                entry.icon = frame.dataObject.icon
+            else
+                table.remove(entries, i)
+                changed = true
+            end
+        end
+    end
+    owned = {}
+    for frame, entry in pairs(wanted) do
+        if entry == true then
+            entry = Entry(frame, names[frame])
+            compartment:RegisterAddon(entry)
+        end
+        if entry ~= frame.compartmentData then owned[entry] = frame end
+    end
+    if changed then compartment:UpdateDisplay() end
+    if db.compartmentPosition == "HIDDEN" then compartment:Hide() end
+    for frame in pairs(hidden) do
+        if not frame:IsProtected() and (not wanted[frame] or not compartment:IsShown()) then
+            hidden[frame] = nil
+            if not (frame.db and frame.db.hide) then frame:Show() end
+        end
+    end
+    if compartment:IsShown() then
+        for frame in pairs(wanted) do
+            if frame:IsShown() then
+                hidden[frame] = true
+                frame:Hide()
+            end
+        end
+    end
+end
+
+local function Remember(frame, name)
+    if not frame then return end
+    names[frame] = name
+    QueueLauncher(frame)
+end
+
 local function Discover()
     local lib = LibStub and LibStub:GetLibrary("LibDBIcon-1.0", true)
     if lib and lib ~= librarySeen and lib.GetMinimapButton then
         -- Register fires IconCreated. Enumerate existing buttons only once.
         local function Changed(owner, name)
-            QueueLauncher(owner:GetMinimapButton(name))
+            Remember(owner:GetMinimapButton(name), name)
         end
         if lib.RegisterCallback then
-            lib.RegisterCallback(hooked, "LibDBIcon_IconCreated", function(_, frame) QueueLauncher(frame) end)
+            lib.RegisterCallback(hooked, "LibDBIcon_IconCreated", function(_, frame, name) Remember(frame, name) end)
         elseif lib.Register then
             hooksecurefunc(lib, "Register", Changed)
         end
         if lib.Refresh then hooksecurefunc(lib, "Refresh", Changed) end
+        if lib.Hide then
+            hooksecurefunc(lib, "Hide", function(owner, name)
+                local frame = owner:GetMinimapButton(name)
+                if frame and hidden[frame] then
+                    hidden[frame] = nil
+                    QueueLauncher(frame)
+                end
+            end)
+        end
         librarySeen = lib
         if lib.GetButtonList then
-            for _, name in ipairs(lib:GetButtonList() or {}) do Track(lib:GetMinimapButton(name)) end
+            for _, name in ipairs(lib:GetButtonList() or {}) do Remember(lib:GetMinimapButton(name), name) end
         end
     end
     ScanChildren(Minimap, Minimap:GetChildren())
@@ -230,6 +396,15 @@ local function RunLayout()
         for frame in pairs(hooked) do dirty[frame] = true end
     end
     if discover then Discover() end
+    updating = true
+    if db.compartmentPosition == "HIDDEN" then
+        compartment:Hide()
+    elseif geometry then
+        compartment:UpdateDisplay()
+    end
+    SyncButtons()
+    if geometry or next(hidden) then PositionCompartment() end
+    updating = false
     for frame in pairs(dirty) do
         if not hooked[frame] then Track(frame) end
         dirty[frame] = nil
@@ -242,6 +417,7 @@ local function FlushWork()
     if not CanLayout() then return end
     layoutRunning = true
     local ok = UI.Try("Minimap", "layout", RunLayout)
+    updating = false
     layoutRunning = false
     if not ok then
         -- The next real event can retry, without an unbounded error loop.
@@ -263,24 +439,25 @@ end
 
 local function ScheduleGeometry() ScheduleWork(false, true) end
 local function RecoverShape() ScheduleWork(false, true, true) end
-local function ApplyCompartment()
-    if not CanLayout() then return end
-    if db.hideCompartment then
-        AddonCompartmentFrame:Hide()
-    else
-        -- Blizzard decides visibility from the addon count and game rules.
-        AddonCompartmentFrame:UpdateDisplay()
-    end
-end
-
 UI.settings.Minimap = function(category)
-    local setting = Settings.RegisterProxySetting(category, "NativeUI_HideCompartment", Settings.VarType.Boolean,
-        "Hide addon compartment button", false, function() return db.hideCompartment end,
+    local position = Settings.RegisterProxySetting(category, "NativeUI_CompartmentPosition", Settings.VarType.String,
+        "AddOn Compartment", "TOPRIGHT", function() return db.compartmentPosition end,
         function(value)
-            db.hideCompartment = value
-            ApplyCompartment()
+            db.compartmentPosition = value
+            ScheduleGeometry()
         end)
-    Settings.CreateCheckbox(category, setting)
+    Settings.CreateDropdown(category, position, function()
+        local list = Settings.CreateControlTextContainer()
+        for _, item in ipairs(positions) do list:Add(item[1], item[2]) end
+        return list:GetData()
+    end)
+    local consolidate = Settings.RegisterProxySetting(category, "NativeUI_ConsolidateButtons", Settings.VarType.Boolean,
+        "Consolidate addon buttons", false, function() return db.consolidateButtons end,
+        function(value)
+            db.consolidateButtons = value
+            ScheduleGeometry()
+        end)
+    Settings.CreateCheckbox(category, consolidate)
 end
 
 -- Blizzard's stock handler pings only inside the inscribed circle.
@@ -305,10 +482,24 @@ local function Install()
     Minimap:HookScript("OnShow", RecoverShape)
     Minimap:HookScript("OnMouseUp", CornerPing)
     WorldMapFrame:HookScript("OnHide", RecoverShape)
-    AddonCompartmentFrame:HookScript("OnShow", function()
-        if db.hideCompartment then ApplyCompartment() end
-    end)
-    ApplyCompartment()
+    hooksecurefunc(MinimapCluster, "SetHeaderUnderneath", ScheduleGeometry)
+    WatchControl(MinimapCluster.DielFrame)
+    WatchControl(GameTimeFrame)
+    WatchControl(MinimapCluster.Tracking and MinimapCluster.Tracking.Button)
+    WatchControl(MinimapCluster.ZoneTextButton)
+    WatchControl(MinimapCluster.IndicatorFrame)
+    WatchControl(Minimap.ZoomIn)
+    WatchControl(Minimap.ZoomOut)
+    WatchControl(MinimapBackdrop.ExternalEventURLButton)
+    WatchControl(ExpansionLandingPageMinimapButton)
+    WatchControl(TimeManagerClockButton)
+    local function DisplayChanged()
+        if not updating then ScheduleGeometry() end
+    end
+    compartment:HookScript("OnShow", DisplayChanged)
+    compartment:HookScript("OnHide", DisplayChanged)
+    hooksecurefunc(compartment, "UpdateDisplay", DisplayChanged)
+    events:RegisterEvent("UI_SCALE_CHANGED")
     events:RegisterEvent("ADDON_LOADED")
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
     ScheduleWork(true, true, true)
@@ -330,11 +521,13 @@ events:SetScript("OnEvent", function(self, event)
     elseif event == "ADDON_LOADED" then
         -- A load-on-demand addon may have added a launcher.
         ScheduleWork(true)
+    elseif event == "UI_SCALE_CHANGED" then
+        ScheduleGeometry()
     elseif event == "PLAYER_ENTERING_WORLD" then
+        ready = true
         ScheduleWork(true, true, true)
     elseif event == "PLAYER_REGEN_ENABLED" then
         self:UnregisterEvent(event)
-        ApplyCompartment()
         ScheduleWork()
     end
 end)

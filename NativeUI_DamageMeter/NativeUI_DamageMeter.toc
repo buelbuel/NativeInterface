@@ -2,7 +2,7 @@
 ## Title: Damage Meter
 ## Notes: Compact styling for the native damage meter.
 ## Author: masHugac
-## Version: 3.1.0
+## Version: 3.2.0
 ## IconTexture: Interface\Icons\Ability_DualWield
 ## Group: NativeUI
 ## Dependencies: NativeUI
