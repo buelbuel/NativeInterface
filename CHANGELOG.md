@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.2.3 — 2026-12-19
+
+- **Minimap:** Native is now the default AddOn Compartment position for new profiles and resets. Existing settings keep their placement.
+- **Minimap:** The first word names the edge. Left Top, Left Bottom, Right Top and Right Bottom sit beside the map. Top Left and Top Right sit above it. Bottom Left and Bottom Right sit below it.
+
 ## 3.2.2 — 2026-12-19
 
 - **Minimap:** Added **Native** to the AddOn Compartment dropdown. It follows Blizzard’s calendar button when the header moves above or below the map.

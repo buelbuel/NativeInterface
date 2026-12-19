@@ -3,10 +3,19 @@ local db = UI.Register("Minimap")
 if not db then return end
 local positions = {
     {"NATIVE", "Native"},
-    {"TOPLEFT", "Top Left"}, {"TOPRIGHT", "Top Right"},
-    {"BOTTOMLEFT", "Bottom Left"}, {"BOTTOMRIGHT", "Bottom Right"}, {"HIDDEN", "Hidden"},
+    {"LEFT_TOP", "Left Top"}, {"LEFT_BOTTOM", "Left Bottom"},
+    {"RIGHT_TOP", "Right Top"}, {"RIGHT_BOTTOM", "Right Bottom"},
+    {"TOP_LEFT", "Top Left"}, {"TOP_RIGHT", "Top Right"},
+    {"BOTTOM_LEFT", "Bottom Left"}, {"BOTTOM_RIGHT", "Bottom Right"},
+    {"HIDDEN", "Hidden"},
 }
-db.compartmentPosition = db.compartmentPosition or (db.hideCompartment and "HIDDEN" or "TOPRIGHT")
+-- Before 3.2.3 the four corner names described placements on the sides.
+local oldPositions = {
+    TOPLEFT = "LEFT_TOP", TOPRIGHT = "RIGHT_TOP",
+    BOTTOMLEFT = "LEFT_BOTTOM", BOTTOMRIGHT = "RIGHT_BOTTOM",
+}
+db.compartmentPosition = oldPositions[db.compartmentPosition] or db.compartmentPosition
+    or (db.hideCompartment and "HIDDEN" or "NATIVE")
 db.hideCompartment = nil
 db.consolidateButtons = db.consolidateButtons == true
 local events = CreateFrame("Frame")
@@ -238,31 +247,27 @@ local function AvoidCalendarOverlap()
 end
 
 -- Forever resets the calendar anchor whenever Edit Mode flips the header.
-local nativeAnchor, nativeIgnore, nativeMinimum
+local nativeAnchor, nativeIgnore, nativeInsets
 local function RememberAnchor()
     nativeAnchor = { compartment:GetPoint(1) }
 end
 
--- Keep the custom button out of ResizeLayoutFrame's child bounds. At a
--- screen edge the cluster grows inward by half its extra width on each side
--- of the map, leaving the saved Edit Mode anchor unchanged.
-local function ReserveSpace(side, extent)
+-- Extend the cluster's screen clamp to include the button on any edge.
+-- The saved Edit Mode anchor and the cluster's measured size stay unchanged.
+local function ReserveSpace(x, y, w, h)
     local cluster = MinimapCluster
-    local minimum = nativeMinimum
-    local point = cluster:GetPoint(1)
-    if side and point and point:find(side) then
-        local scale = Minimap:GetEffectiveScale()
-        local mx = Minimap:GetCenter() * scale
-        local available = side == "LEFT" and mx or UIParent:GetWidth()*UIParent:GetEffectiveScale() - mx
-        local extra = (extent*scale - available) / cluster:GetEffectiveScale()
-        local width = math.ceil(cluster:GetWidth() + 2*extra)
-        if width > (minimum or 0) then minimum = width end
+    local left, right, top, bottom = unpack(nativeInsets)
+    if x then
+        local mx, my = Minimap:GetCenter()
+        local ratio = UI.ScaleRatio(Minimap, cluster)
+        left = min(left, (mx+x-w)*ratio - cluster:GetLeft())
+        right = max(right, (mx+x+w)*ratio - cluster:GetRight())
+        top = max(top, (my+y+h)*ratio - cluster:GetTop())
+        bottom = min(bottom, (my+y-h)*ratio - cluster:GetBottom())
     end
-    local ignore = side and true or nativeIgnore
-    if compartment.ignoreInLayout ~= ignore or cluster:GetMinimumWidth() ~= minimum then
-        compartment.ignoreInLayout = ignore
-        cluster:SetMinimumWidth(minimum)
-        cluster:Layout()
+    local l, r, t, b = cluster:GetClampRectInsets()
+    if left ~= l or right ~= r or top ~= t or bottom ~= b then
+        cluster:SetClampRectInsets(left, right, top, bottom)
     end
 end
 
@@ -275,12 +280,20 @@ local function PositionCompartment()
         compartment:SetFrameStrata(Minimap:GetFrameStrata())
         compartment:SetFrameLevel(max(Minimap:GetFrameLevel(), MinimapBackdrop:GetFrameLevel()) + 10)
     end
-    if not shown or position == "NATIVE" then
+    local custom = shown and position ~= "NATIVE" and position ~= "HIDDEN"
+    local ignore = custom and true or nativeIgnore
+    if not custom then
         local _, relative = compartment:GetPoint(1)
         if relative == Minimap and nativeAnchor[1] then
             compartment:ClearAllPoints()
             compartment:SetPoint(unpack(nativeAnchor))
         end
+    end
+    if compartment.ignoreInLayout ~= ignore then
+        compartment.ignoreInLayout = ignore
+        MinimapCluster:Layout()
+    end
+    if not custom then
         ReserveSpace()
         if shown then AvoidCalendarOverlap() end
         return
@@ -288,17 +301,18 @@ local function PositionCompartment()
 
     local scale = Minimap:GetEffectiveScale()
     if not Minimap:GetCenter() or scale <= 0 then return end
-    local side = position:find("LEFT") and "LEFT" or "RIGHT"
-    local sx = side == "LEFT" and -1 or 1
+    local horizontal = position:find("^TOP_") or position:find("^BOTTOM_")
+    local sx = position:find("LEFT") and -1 or 1
     local sy = position:find("TOP") and 1 or -1
     local ratio = compartment:GetEffectiveScale() / scale
     local w, h = compartment:GetWidth()*ratio/2, compartment:GetHeight()*ratio/2
     local gap = 4*ratio
-    local x = sx*(Minimap:GetWidth()/2 + RIM + gap + w)
-    local y = sy*(Minimap:GetHeight()/2 - h)
-    ReserveSpace(side, abs(x) + w + gap)
+    local x = sx*(Minimap:GetWidth()/2 + (horizontal and -w or RIM + gap + w))
+    local y = sy*(Minimap:GetHeight()/2 + (horizontal and RIM + gap + h or -h))
+    -- Side buttons slide toward the middle. Above/below buttons clear
+    -- the header outwards, retaining their left or right alignment.
+    local direction = horizontal and sy or -sy
     local mx, my = Minimap:GetCenter()
-    -- Slide along the side, clearing the far edge of each intersecting control.
     for pass = 1, #controls do
         local previous = y
         for _, frame in ipairs(controls) do
@@ -309,13 +323,14 @@ local function PositionCompartment()
                     local dx = frame:GetWidth()*r/2 + w + gap
                     local dy = frame:GetHeight()*r/2 + h + gap
                     cx, cy = cx*r - mx, cy*r - my
-                    if abs(x-cx) < dx and abs(y-cy) < dy then y = cy - sy*dy end
+                    if abs(x-cx) < dx and abs(y-cy) < dy then y = cy + direction*dy end
                 end
             end
         end
         if previous == y then break end
     end
     Anchor(compartment, x, y)
+    ReserveSpace(x, y, w + gap, h + gap)
 end
 
 local owned, hidden, routed = {}, {}, {}
@@ -557,7 +572,7 @@ local function ScheduleGeometry() ScheduleWork(false, true) end
 local function RecoverShape() ScheduleWork(false, true, true) end
 UI.settings.Minimap = function(category)
     local position = Settings.RegisterProxySetting(category, "NativeUI_CompartmentPosition", Settings.VarType.String,
-        "AddOn Compartment", "TOPRIGHT", function() return db.compartmentPosition end,
+        "AddOn Compartment", "NATIVE", function() return db.compartmentPosition end,
         function(value)
             restoreDisplay = value ~= "HIDDEN"
             db.compartmentPosition = value
@@ -599,7 +614,12 @@ local function Install()
     Minimap:HookScript("OnShow", RecoverShape)
     Minimap:HookScript("OnMouseUp", CornerPing)
     WorldMapFrame:HookScript("OnHide", RecoverShape)
-    nativeIgnore, nativeMinimum = compartment.ignoreInLayout, MinimapCluster:GetMinimumWidth()
+    nativeIgnore = compartment.ignoreInLayout
+    nativeInsets = { MinimapCluster:GetClampRectInsets() }
+    hooksecurefunc(MinimapCluster, "UpdateClampOffsets", function(cluster)
+        nativeInsets = { cluster:GetClampRectInsets() }
+        ScheduleGeometry()
+    end)
     RememberAnchor()
     hooksecurefunc(MinimapCluster, "SetHeaderUnderneath", function()
         RememberAnchor()
