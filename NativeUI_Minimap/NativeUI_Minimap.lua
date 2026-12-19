@@ -2,6 +2,7 @@ local UI = NativeUI
 local db = UI.Register("Minimap")
 if not db then return end
 local positions = {
+    {"NATIVE", "Native"},
     {"TOPLEFT", "Top Left"}, {"TOPRIGHT", "Top Right"},
     {"BOTTOMLEFT", "Bottom Left"}, {"BOTTOMRIGHT", "Bottom Right"}, {"HIDDEN", "Hidden"},
 }
@@ -218,23 +219,85 @@ local function WatchControl(frame)
     frame:HookScript("OnSizeChanged", Changed)
 end
 
+-- In Native mode keep the calendar attachment exact. Move only our existing
+-- top-edge indicator when the two would occupy the same space.
+local function AvoidCalendarOverlap()
+    local diel = MinimapCluster.DielFrame
+    if not diel then return end
+    local scale = Minimap:GetEffectiveScale()
+    local mx, my = Minimap:GetCenter()
+    local cx, cy = compartment:GetCenter()
+    local dx, dy = diel:GetCenter()
+    if not mx or not cx or not dx or scale <= 0 then return end
+    local c, d = compartment:GetEffectiveScale()/scale, diel:GetEffectiveScale()/scale
+    local width = (compartment:GetWidth()*c + diel:GetWidth()*d)/2 + 4*c
+    local height = (compartment:GetHeight()*c + diel:GetHeight()*d)/2 + 4*c
+    if abs(cx*c - dx*d) < width and abs(cy*c - dy*d) < height then
+        Anchor(diel, cx*c - mx - width, dy*d - my)
+    end
+end
+
+-- Forever resets the calendar anchor whenever Edit Mode flips the header.
+local nativeAnchor, nativeIgnore, nativeMinimum
+local function RememberAnchor()
+    nativeAnchor = { compartment:GetPoint(1) }
+end
+
+-- Keep the custom button out of ResizeLayoutFrame's child bounds. At a
+-- screen edge the cluster grows inward by half its extra width on each side
+-- of the map, leaving the saved Edit Mode anchor unchanged.
+local function ReserveSpace(side, extent)
+    local cluster = MinimapCluster
+    local minimum = nativeMinimum
+    local point = cluster:GetPoint(1)
+    if side and point and point:find(side) then
+        local scale = Minimap:GetEffectiveScale()
+        local mx = Minimap:GetCenter() * scale
+        local available = side == "LEFT" and mx or UIParent:GetWidth()*UIParent:GetEffectiveScale() - mx
+        local extra = (extent*scale - available) / cluster:GetEffectiveScale()
+        local width = math.ceil(cluster:GetWidth() + 2*extra)
+        if width > (minimum or 0) then minimum = width end
+    end
+    local ignore = side and true or nativeIgnore
+    if compartment.ignoreInLayout ~= ignore or cluster:GetMinimumWidth() ~= minimum then
+        compartment.ignoreInLayout = ignore
+        cluster:SetMinimumWidth(minimum)
+        cluster:Layout()
+    end
+end
+
 -- Work in minimap units. The header can flip and the Diel frame scales inversely.
 local function PositionCompartment()
-    if not compartment:IsShown() then return end
-    -- The cluster's direct child otherwise sits behind the nested map and backdrop.
-    compartment:SetFrameStrata(Minimap:GetFrameStrata())
-    compartment:SetFrameLevel(max(Minimap:GetFrameLevel(), MinimapBackdrop:GetFrameLevel()) + 10)
-    local mx, my = Minimap:GetCenter()
-    local scale = Minimap:GetEffectiveScale()
-    if not mx or scale <= 0 then return end
     local position = db.compartmentPosition
-    local sx = position:find("LEFT") and -1 or 1
+    local shown = compartment:IsShown()
+    if shown then
+        -- The cluster's direct child otherwise sits behind the nested map and backdrop.
+        compartment:SetFrameStrata(Minimap:GetFrameStrata())
+        compartment:SetFrameLevel(max(Minimap:GetFrameLevel(), MinimapBackdrop:GetFrameLevel()) + 10)
+    end
+    if not shown or position == "NATIVE" then
+        local _, relative = compartment:GetPoint(1)
+        if relative == Minimap and nativeAnchor[1] then
+            compartment:ClearAllPoints()
+            compartment:SetPoint(unpack(nativeAnchor))
+        end
+        ReserveSpace()
+        if shown then AvoidCalendarOverlap() end
+        return
+    end
+
+    local scale = Minimap:GetEffectiveScale()
+    if not Minimap:GetCenter() or scale <= 0 then return end
+    local side = position:find("LEFT") and "LEFT" or "RIGHT"
+    local sx = side == "LEFT" and -1 or 1
     local sy = position:find("TOP") and 1 or -1
     local ratio = compartment:GetEffectiveScale() / scale
     local w, h = compartment:GetWidth()*ratio/2, compartment:GetHeight()*ratio/2
     local gap = 4*ratio
-    local x = sx*(Minimap:GetWidth()/2 - w - gap)
-    local y = sy*(Minimap:GetHeight()/2 - h - gap)
+    local x = sx*(Minimap:GetWidth()/2 + RIM + gap + w)
+    local y = sy*(Minimap:GetHeight()/2 - h)
+    ReserveSpace(side, abs(x) + w + gap)
+    local mx, my = Minimap:GetCenter()
     -- Slide along the side, clearing the far edge of each intersecting control.
     for pass = 1, #controls do
         local previous = y
@@ -372,7 +435,7 @@ local function SyncButtons(geometry)
     end
     if changed then compartment:UpdateDisplay() end
     if db.compartmentPosition == "HIDDEN" then compartment:Hide() end
-    if geometry or added then PositionCompartment() end
+    if geometry or added or changed then PositionCompartment() end
     local accessible = compartment:IsVisible() and compartment:IsEnabled()
         and compartment:IsMouseEnabled() and compartment:GetEffectiveAlpha() > 0
     for entry, route in pairs(routed) do
@@ -536,7 +599,14 @@ local function Install()
     Minimap:HookScript("OnShow", RecoverShape)
     Minimap:HookScript("OnMouseUp", CornerPing)
     WorldMapFrame:HookScript("OnHide", RecoverShape)
-    hooksecurefunc(MinimapCluster, "SetHeaderUnderneath", ScheduleGeometry)
+    nativeIgnore, nativeMinimum = compartment.ignoreInLayout, MinimapCluster:GetMinimumWidth()
+    RememberAnchor()
+    hooksecurefunc(MinimapCluster, "SetHeaderUnderneath", function()
+        RememberAnchor()
+        ScheduleGeometry()
+    end)
+    hooksecurefunc(MinimapCluster, "OnSystemPositionChange", ScheduleGeometry)
+    hooksecurefunc(MinimapCluster, "ApplySystemAnchor", ScheduleGeometry)
     WatchControl(MinimapCluster.DielFrame)
     WatchControl(GameTimeFrame)
     WatchControl(MinimapCluster.Tracking and MinimapCluster.Tracking.Button)
@@ -556,6 +626,7 @@ local function Install()
     compartment:HookScript("OnHide", DisplayChanged)
     hooksecurefunc(compartment, "UpdateDisplay", DisplayChanged)
     events:RegisterEvent("UI_SCALE_CHANGED")
+    events:RegisterEvent("DISPLAY_SIZE_CHANGED")
     events:RegisterEvent("ADDON_LOADED")
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
     ScheduleWork(true, true, true)
@@ -577,7 +648,7 @@ events:SetScript("OnEvent", function(self, event)
     elseif event == "ADDON_LOADED" then
         -- A load-on-demand addon may have added a launcher.
         ScheduleWork(true)
-    elseif event == "UI_SCALE_CHANGED" then
+    elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
         ScheduleGeometry()
     elseif event == "PLAYER_ENTERING_WORLD" then
         ready = true

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.2.2 — 2026-12-19
+
+- **Minimap:** Added **Native** to the AddOn Compartment dropdown. It follows Blizzard’s calendar button when the header moves above or below the map.
+- **Minimap:** All four custom positions now sit outside the square border. At the screen edge, the layout reserves space for the button without changing the saved Edit Mode anchor. Top Right remains the default.
+
 ## 3.2.1 — 2026-12-19
 
 - **Minimap:** Fixed the AddOn Compartment appearing behind the square minimap. All four positions keep the native button above the map and clear of nearby controls.

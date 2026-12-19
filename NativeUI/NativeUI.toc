@@ -2,7 +2,7 @@
 ## Title: NativeUI
 ## Notes: Shared settings and module management for NativeUI.
 ## Author: masHugac
-## Version: 3.2.1
+## Version: 3.2.2
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 ## Group: NativeUI
 ## SavedVariables: NativeUIDB
