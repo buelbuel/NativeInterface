@@ -196,10 +196,14 @@ local function Track(frame)
 end
 
 -- Consume GetChildren's return values directly: no temporary child table.
+local names, brokers = {}, {}
 local function ScanChildren(parent, ...)
     for i = 1, select("#", ...) do
         local frame = select(i, ...)
-        if not hooked[frame] and IsAddonLauncher(frame, parent) then Track(frame) end
+        if not hooked[frame] and IsAddonLauncher(frame, parent) then
+            names[frame] = LauncherStem(frame)
+            Track(frame)
+        end
     end
 end
 
@@ -217,6 +221,9 @@ end
 -- Work in minimap units. The header can flip and the Diel frame scales inversely.
 local function PositionCompartment()
     if not compartment:IsShown() then return end
+    -- The cluster's direct child otherwise sits behind the nested map and backdrop.
+    compartment:SetFrameStrata(Minimap:GetFrameStrata())
+    compartment:SetFrameLevel(max(Minimap:GetFrameLevel(), MinimapBackdrop:GetFrameLevel()) + 10)
     local mx, my = Minimap:GetCenter()
     local scale = Minimap:GetEffectiveScale()
     if not mx or scale <= 0 then return end
@@ -248,8 +255,8 @@ local function PositionCompartment()
     Anchor(compartment, x, y)
 end
 
-local names, owned, hidden = {}, {}, {}
-local updating, ready
+local owned, hidden, routed = {}, {}, {}
+local updating, ready, restoreDisplay
 local function Key(name)
     return name:gsub("|cn[^:]+:", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower():gsub("[%s_-]", "")
 end
@@ -277,31 +284,62 @@ local function Entry(frame, name)
     }
 end
 
+-- A TOC action can ignore the mouse button. Keep its default click and
+-- send alternate clicks to the broker's original script while consolidated.
+local function RouteClicks(entry, frame)
+    local original = entry.func
+    local function click(data, input, menu)
+        local handler = frame:GetScript("OnClick")
+        if handler and input and input.buttonName ~= "LeftButton" then
+            return handler(frame, input.buttonName, false)
+        end
+        return original(data, input, menu)
+    end
+    routed[entry] = { original = original, click = click, frame = frame }
+    entry.func = click
+end
+
 -- Forever exposes RegisterAddon but no unregister. Remove only our exact tables.
-local function SyncButtons()
+local function SyncButtons(geometry)
     local entries = compartment.registeredAddons
     local enabled = ready and db.consolidateButtons and db.compartmentPosition ~= "HIDDEN"
-    if (not enabled or not next(names)) and not next(owned) and not next(hidden) then return end
+    if not enabled and not next(owned) and not next(hidden) then
+        if geometry then PositionCompartment() end
+        return
+    end
     local existing, present, wanted = {}, {}, {}
     for _, entry in ipairs(entries) do
         present[entry] = true
-        if not owned[entry] then existing[Key(entry.text)] = true end
+        if not owned[entry] then
+            local key = Key(entry.text)
+            existing[key] = existing[key] and true or entry -- ambiguous titles stay visible
+        end
     end
     if enabled then
         for frame, name in pairs(names) do
-            local obj = frame.dataObject
+            local broker = brokers[frame]
+            local parent = frame:GetParent()
             if (frame:IsShown() or hidden[frame]) and not frame:IsProtected()
-                and frame:GetParent() == Minimap and frame:IsEnabled()
-                and not (frame.db and frame.db.hide) and obj and type(obj.OnClick) == "function"
+                and (parent == Minimap or parent == MinimapBackdrop) and frame:IsEnabled()
+                and not (broker and frame.db and frame.db.hide)
                 and frame:GetScript("OnClick") and not frame:GetScript("OnMouseWheel") then
                 local key = Key(name)
-                local title
-                if C_AddOns.IsAddOnLoaded(name) then title = select(2, C_AddOns.GetAddOnInfo(name)) end
-                -- Only a known LibDBIcon registration proves equivalent actions.
-                if frame.compartmentData and present[frame.compartmentData]
-                    and type(frame.compartmentData.func) == "function" then
-                    wanted[frame] = frame.compartmentData
-                elseif not existing[key] and not (title and existing[Key(title)]) then
+                local title, callback
+                if C_AddOns.IsAddOnLoaded(name) then
+                    title = select(2, C_AddOns.GetAddOnInfo(name))
+                    callback = C_AddOns.GetAddOnMetadata(name, "AddonCompartmentFunc")
+                end
+                local native = title and existing[Key(title)]
+                local direct = broker and frame.compartmentData
+                if direct and present[direct] and type(direct.func) == "function"
+                    and frame.dataObject and type(frame.dataObject.OnClick) == "function" then
+                    wanted[frame] = direct
+                elseif type(native) == "table" and type(native.func) == "function"
+                    and callback and type(_G[callback]) == "function" then
+                    wanted[frame] = native
+                    existing[Key(title)] = true
+                elseif broker and frame.dataObject and type(frame.dataObject.OnClick) == "function"
+                    and not existing[key] and not native and not callback then
                     wanted[frame] = true
                     existing[key] = true
                 end
@@ -317,29 +355,44 @@ local function SyncButtons()
                 wanted[frame] = entry
                 entry.icon = frame.dataObject.icon
             else
+                owned[entry] = nil
                 table.remove(entries, i)
                 changed = true
             end
         end
     end
-    owned = {}
+    local added
     for frame, entry in pairs(wanted) do
         if entry == true then
             entry = Entry(frame, names[frame])
             compartment:RegisterAddon(entry)
+            owned[entry] = frame
+            added = true
         end
-        if entry ~= frame.compartmentData then owned[entry] = frame end
     end
     if changed then compartment:UpdateDisplay() end
     if db.compartmentPosition == "HIDDEN" then compartment:Hide() end
-    for frame in pairs(hidden) do
-        if not frame:IsProtected() and (not wanted[frame] or not compartment:IsShown()) then
-            hidden[frame] = nil
-            if not (frame.db and frame.db.hide) then frame:Show() end
+    if geometry or added then PositionCompartment() end
+    local accessible = compartment:IsVisible() and compartment:IsEnabled()
+        and compartment:IsMouseEnabled() and compartment:GetEffectiveAlpha() > 0
+    for entry, route in pairs(routed) do
+        if not accessible or wanted[route.frame] ~= entry or entry.func ~= route.click then
+            if entry.func == route.click then entry.func = route.original end
+            routed[entry] = nil
         end
     end
-    if compartment:IsShown() then
-        for frame in pairs(wanted) do
+    for frame in pairs(hidden) do
+        if not frame:IsProtected() and (not wanted[frame] or not accessible) then
+            hidden[frame] = nil
+            if not (brokers[frame] and frame.db and frame.db.hide) then frame:Show() end
+        end
+    end
+    if accessible then
+        for frame, target in pairs(wanted) do
+            if brokers[frame] and type(target) == "table" and not owned[target]
+                and target ~= frame.compartmentData and not routed[target] then
+                RouteClicks(target, frame)
+            end
             if frame:IsShown() then
                 hidden[frame] = true
                 frame:Hide()
@@ -350,7 +403,7 @@ end
 
 local function Remember(frame, name)
     if not frame then return end
-    names[frame] = name
+    names[frame], brokers[frame] = name, true
     QueueLauncher(frame)
 end
 
@@ -399,11 +452,11 @@ local function RunLayout()
     updating = true
     if db.compartmentPosition == "HIDDEN" then
         compartment:Hide()
-    elseif geometry then
+    elseif restoreDisplay then
+        restoreDisplay = false
         compartment:UpdateDisplay()
     end
-    SyncButtons()
-    if geometry or next(hidden) then PositionCompartment() end
+    SyncButtons(geometry)
     updating = false
     for frame in pairs(dirty) do
         if not hooked[frame] then Track(frame) end
@@ -443,6 +496,7 @@ UI.settings.Minimap = function(category)
     local position = Settings.RegisterProxySetting(category, "NativeUI_CompartmentPosition", Settings.VarType.String,
         "AddOn Compartment", "TOPRIGHT", function() return db.compartmentPosition end,
         function(value)
+            restoreDisplay = value ~= "HIDDEN"
             db.compartmentPosition = value
             ScheduleGeometry()
         end)
@@ -455,7 +509,7 @@ UI.settings.Minimap = function(category)
         "Consolidate addon buttons", false, function() return db.consolidateButtons end,
         function(value)
             db.consolidateButtons = value
-            ScheduleGeometry()
+            ScheduleWork(value, true)
         end)
     Settings.CreateCheckbox(category, consolidate)
 end
@@ -496,6 +550,8 @@ local function Install()
     local function DisplayChanged()
         if not updating then ScheduleGeometry() end
     end
+    compartment:HookScript("OnEnable", DisplayChanged)
+    compartment:HookScript("OnDisable", DisplayChanged)
     compartment:HookScript("OnShow", DisplayChanged)
     compartment:HookScript("OnHide", DisplayChanged)
     hooksecurefunc(compartment, "UpdateDisplay", DisplayChanged)

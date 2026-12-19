@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.2.1 — 2026-12-19
+
+- **Minimap:** Fixed the AddOn Compartment appearing behind the square minimap. All four positions keep the native button above the map and clear of nearby controls.
+- **Minimap:** Consolidation now recognizes native menu entries for compatible standalone and LibDBIcon buttons, including Polestar and NeedRoll. NeedRoll’s right-click Settings shortcut remains available.
+- **Minimap:** Restores consolidated buttons when the compartment is hidden or disabled, or when consolidation is turned off.
+
 ## 3.2.0 — 2026-12-19
 
 - **Minimap:** Choose any corner for the AddOn Compartment or hide it. Top Right is the default. Existing hidden settings carry over. Spacing follows native controls, Edit Mode and scale changes.
