@@ -1,4 +1,4 @@
-local UI = NativeUI
+local UI = NativeInterface
 local store = UI.Register("DamageMeter")
 if not store then return end
 
@@ -37,7 +37,7 @@ local function GenerateMenu(window, root)
     end)
     if not headerSetting then return end
     root:CreateDivider()
-    local modes = root:CreateButton("NativeUI header")
+    local modes = root:CreateButton("NativeInterface header")
     local function Selected(value) return store.header == value end
     local function Select(value) headerSetting:SetValue(value) end
     for _, option in ipairs(headers) do
@@ -219,7 +219,7 @@ end
 UI.settings.DamageMeter = function(category)
     local function Control(key, name, tooltip, options)
         local kind = options and Settings.VarType.String or Settings.VarType.Boolean
-        local setting = Settings.RegisterProxySetting(category, "NativeUI_DamageMeter_" .. key,
+        local setting = Settings.RegisterProxySetting(category, "NativeInterface_DamageMeter_" .. key,
             kind, name, defaults[key], function() return store[key] end, function(value)
                 store[key] = value
                 RefreshAll()

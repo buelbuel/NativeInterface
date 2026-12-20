@@ -1,6 +1,6 @@
 local UI = {modules={}, settings={}, initialized={}, failures={}}
-NativeUI = UI
-UI.version = C_AddOns.GetAddOnMetadata("NativeUI", "Version")
+NativeInterface = UI
+UI.version = C_AddOns.GetAddOnMetadata("NativeInterface", "Version")
 UI.catalog = {
     {key="Minimap", title="Minimap"},
     {key="DamageMeter", title="Damage Meter"},
@@ -8,22 +8,22 @@ UI.catalog = {
     {key="ActionBars", title="Action Bars"},
 }
 
--- Report at the original stack, and retain the error for /nativeui status.
+-- Report at the original stack, and retain the error for /nativeinterface status.
 function UI.Try(key, stage, run)
     return xpcall(run, function(err)
         local message = key.." "..stage.." failed - "..tostring(err)
         UI.failures[key] = message
-        print("NativeUI | "..message)
-        geterrorhandler()("NativeUI | "..message)
+        print("NativeInterface | "..message)
+        geterrorhandler()("NativeInterface | "..message)
     end)
 end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, name)
-    if name == "NativeUI" then
-        if type(NativeUIDB) ~= "table" then NativeUIDB = {} end
-        if type(NativeUIDB.modules) ~= "table" then NativeUIDB.modules = {} end
+    if name == "NativeInterface" then
+        if type(NativeInterfaceDB) ~= "table" then NativeInterfaceDB = {} end
+        if type(NativeInterfaceDB.modules) ~= "table" then NativeInterfaceDB.modules = {} end
         self:UnregisterEvent(event)
     end
 end)
@@ -32,7 +32,7 @@ function UI.Register(key)
     for _, module in ipairs(UI.catalog) do
         if key == module.key then
             if UI.modules[key] then return end
-            local store = NativeUIDB.modules
+            local store = NativeInterfaceDB.modules
             if type(store[key]) ~= "table" then store[key] = {} end
             UI.modules[key] = store[key]
             return store[key]
@@ -51,13 +51,13 @@ function UI.Smooth(tex)
     return tex
 end
 
-SLASH_NATIVEUI1 = "/nativeui"
-SlashCmdList.NATIVEUI = function()
-    print("NativeUI", UI.version, "Settings", UI.category and "registered" or "unavailable")
+SLASH_NATIVEINTERFACE1 = "/nativeinterface"
+SlashCmdList.NATIVEINTERFACE = function()
+    print("NativeInterface", UI.version, "Settings", UI.category and "registered" or "unavailable")
     local guid = UnitGUID("player")
     for _, module in ipairs(UI.catalog) do
         local key = module.key
-        local name = "NativeUI_"..key
+        local name = "NativeInterface_"..key
         local installed = C_AddOns.DoesAddOnExist(name)
         local enabled = installed and C_AddOns.GetAddOnEnableState(name, guid) > Enum.AddOnEnableState.None
         local _, loaded = C_AddOns.IsAddOnLoaded(name)

@@ -1,4 +1,4 @@
-local UI = NativeUI
+local UI = NativeInterface
 local function Header(layout, title)
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(title))
 end
@@ -6,7 +6,7 @@ end
 local function Reload(layout)
     layout:AddInitializer(CreateSettingsButtonInitializer("Apply module changes", "Reload UI", function()
         if InCombatLockdown() then
-            print("NativeUI | Reload after combat.")
+            print("NativeInterface | Reload after combat.")
         else
             ReloadUI()
         end
@@ -15,7 +15,7 @@ end
 
 local function Module(root, overview, category, layout, module, guid)
     local key = module.key
-    local name = "NativeUI_"..key
+    local name = "NativeInterface_"..key
     if not C_AddOns.DoesAddOnExist(name) then
         Header(overview, module.title.." (missing)")
         Header(layout, "Install the "..name.." folder and reload.")
@@ -30,11 +30,11 @@ local function Module(root, overview, category, layout, module, guid)
         C_AddOns.SaveAddOns()
     end
     local state = UI.modules[key] and "loaded" or "not loaded"
-    local setting = Settings.RegisterProxySetting(root, "NativeUI_Enable_"..key,
+    local setting = Settings.RegisterProxySetting(root, "NativeInterface_Enable_"..key,
         Settings.VarType.Boolean, module.title.." ("..state..")", true, Enabled, Set)
     Settings.CreateCheckbox(root, setting, "Checked means enabled for this character after reload.")
     if not UI.modules[key] then
-        Header(layout, "Enable in NativeUI and reload.")
+        Header(layout, "Enable in NativeInterface and reload.")
     else
         UI.settings[key](category)
     end
@@ -44,8 +44,8 @@ local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function(self)
     self:UnregisterEvent("PLAYER_LOGIN")
-    local root, layout = Settings.RegisterVerticalLayoutCategory("NativeUI")
-    Header(layout, "NativeUI "..UI.version.."   •   Current session")
+    local root, layout = Settings.RegisterVerticalLayoutCategory("NativeInterface")
+    Header(layout, "NativeInterface "..UI.version.."   •   Current session")
     Header(layout, "Reload after enabling or disabling modules.")
     Header(layout, "Use Edit Mode to move and resize frames.")
     local guid = UnitGUID("player")
@@ -54,7 +54,7 @@ loader:SetScript("OnEvent", function(self)
         if not UI.Try(module.key, "settings", function()
             Module(root, layout, category, page, module, guid)
         end) then
-            Header(page, "Settings failed to load. Run /nativeui status.")
+            Header(page, "Settings failed to load. Run /nativeinterface status.")
         end
     end
     Reload(layout)

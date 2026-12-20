@@ -4,6 +4,6 @@
 ## Author: masHugac
 ## Version: 3.2.3
 ## IconTexture: Interface\Icons\Ability_DualWield
-## Group: NativeUI
-## Dependencies: NativeUI
-NativeUI_DamageMeter.lua
+## Group: NativeInterface
+## Dependencies: NativeInterface
+NativeInterface_DamageMeter.lua

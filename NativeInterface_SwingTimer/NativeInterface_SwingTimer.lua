@@ -1,4 +1,4 @@
-local UI = NativeUI
+local UI = NativeInterface
 local db = UI.Register("SwingTimer")
 if not db then return end
 
@@ -308,7 +308,7 @@ local function Refresh()
         Combined(p, count)
     else
         if not missingAnchorWarned then
-            print("NativeUI | Swing Timer: position Main Hand in Blizzard Edit Mode to anchor combined layouts. Showing native separate positions for now.")
+            print("NativeInterface | Swing Timer: position Main Hand in Blizzard Edit Mode to anchor combined layouts. Showing native separate positions for now.")
             missingAnchorWarned = true
         end
         Separate(p)
@@ -354,7 +354,7 @@ UI.settings.SwingTimer = function(category)
     InitializePreferences()
     local function Control(key, name, tooltip, low, high)
         local choices = options[key]
-        local proxy = Settings.RegisterProxySetting(category, "NativeUI_SwingTimer_"..key,
+        local proxy = Settings.RegisterProxySetting(category, "NativeInterface_SwingTimer_"..key,
             choices and Settings.VarType.String or Settings.VarType.Number,
             name, defaults[key], function() return db[key] end,
             function(value) Set(key, value) end)

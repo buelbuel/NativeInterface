@@ -1,4 +1,4 @@
-local UI = NativeUI
+local UI = NativeInterface
 local db = UI.Register("Minimap")
 if not db then return end
 local positions = {
@@ -571,7 +571,7 @@ end
 local function ScheduleGeometry() ScheduleWork(false, true) end
 local function RecoverShape() ScheduleWork(false, true, true) end
 UI.settings.Minimap = function(category)
-    local position = Settings.RegisterProxySetting(category, "NativeUI_CompartmentPosition", Settings.VarType.String,
+    local position = Settings.RegisterProxySetting(category, "NativeInterface_CompartmentPosition", Settings.VarType.String,
         "AddOn Compartment", "NATIVE", function() return db.compartmentPosition end,
         function(value)
             restoreDisplay = value ~= "HIDDEN"
@@ -583,7 +583,7 @@ UI.settings.Minimap = function(category)
         for _, item in ipairs(positions) do list:Add(item[1], item[2]) end
         return list:GetData()
     end)
-    local consolidate = Settings.RegisterProxySetting(category, "NativeUI_ConsolidateButtons", Settings.VarType.Boolean,
+    local consolidate = Settings.RegisterProxySetting(category, "NativeInterface_ConsolidateButtons", Settings.VarType.Boolean,
         "Consolidate addon buttons", false, function() return db.consolidateButtons end,
         function(value)
             db.consolidateButtons = value

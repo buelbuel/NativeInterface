@@ -4,6 +4,6 @@
 ## Author: masHugac
 ## Version: 3.2.3
 ## IconTexture: Interface\TUTORIALFRAME\UI-TutorialFrame-Spell01
-## Group: NativeUI
-## Dependencies: NativeUI
-NativeUI_ActionBars.lua
+## Group: NativeInterface
+## Dependencies: NativeInterface
+NativeInterface_ActionBars.lua

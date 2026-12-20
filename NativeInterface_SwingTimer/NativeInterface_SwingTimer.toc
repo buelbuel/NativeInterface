@@ -4,6 +4,6 @@
 ## Author: masHugac
 ## Version: 3.2.3
 ## IconTexture: Interface\Icons\INV_Sword_04
-## Group: NativeUI
-## Dependencies: NativeUI
-NativeUI_SwingTimer.lua
+## Group: NativeInterface
+## Dependencies: NativeInterface
+NativeInterface_SwingTimer.lua
