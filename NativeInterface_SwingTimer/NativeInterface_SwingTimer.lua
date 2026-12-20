@@ -32,26 +32,7 @@ end
 local preferencesReady
 local function InitializePreferences()
     if preferencesReady then return end
-    -- Flatten the previous development version's active appearance once.
-    -- Keep old saved data intact; it is no longer used for rendering.
-    local previous
-    local missing = false
-    for key in pairs(defaults) do
-        if db[key] == nil then missing = true; break end
-    end
-    if missing and type(db.layouts) == "table" then
-        local info = C_EditMode.GetLayouts()
-        local names = {}
-        if EDIT_MODE_MODERN_SYSTEM_MAP then names[#names+1] = "Modern" end
-        if EDIT_MODE_CLASSIC_SYSTEM_MAP then names[#names+1] = "Classic" end
-        if EDIT_MODE_GAMEPAD_SYSTEM_MAP then names[#names+1] = "Gamepad" end
-        local index = info and info.activeLayout
-        local custom = index and info.layouts and info.layouts[index - #names]
-        local name = index and (names[index] or (custom and custom.layoutName))
-        previous = db.layouts[name or "Modern"] or db.layouts.Modern
-    end
     for key, value in pairs(defaults) do
-        if db[key] == nil and type(previous) == "table" then db[key] = previous[key] end
         if type(db[key]) ~= type(value) or (options[key] and not Valid(key, db[key])) then
             db[key] = value
         end

@@ -9,14 +9,7 @@ local positions = {
     {"BOTTOM_LEFT", "Bottom Left"}, {"BOTTOM_RIGHT", "Bottom Right"},
     {"HIDDEN", "Hidden"},
 }
--- Before 3.2.3 the four corner names described placements on the sides.
-local oldPositions = {
-    TOPLEFT = "LEFT_TOP", TOPRIGHT = "RIGHT_TOP",
-    BOTTOMLEFT = "LEFT_BOTTOM", BOTTOMRIGHT = "RIGHT_BOTTOM",
-}
-db.compartmentPosition = oldPositions[db.compartmentPosition] or db.compartmentPosition
-    or (db.hideCompartment and "HIDDEN" or "NATIVE")
-db.hideCompartment = nil
+db.compartmentPosition = db.compartmentPosition or "NATIVE"
 db.consolidateButtons = db.consolidateButtons == true
 local events = CreateFrame("Frame")
 local MASK = "Interface\\ChatFrame\\ChatFrameBackground"

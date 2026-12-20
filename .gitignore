@@ -2,3 +2,6 @@
 Thumbs.db
 *.zip
 dist/
+
+*.exe
+SHA256SUMS*

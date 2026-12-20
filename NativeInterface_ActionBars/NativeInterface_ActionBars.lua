@@ -12,7 +12,6 @@ local defaults = {
 for key, value in pairs(defaults) do
     if type(db[key]) ~= type(value) then db[key] = value end
 end
-if db.style == "square" then db.style = "borderless" end
 if db.style ~= "native" and db.style ~= "borderless" then db.style = "compact" end
 if db.keys ~= "native" and db.keys ~= "hidden" then db.keys = "compact" end
 db.keyOpacity = math.max(0, math.min(1, db.keyOpacity))

@@ -1,16 +1,16 @@
 # NativeInterface
 
-Interface enhancements for World of Warcraft: Forever.
+NativeInterface adds configurable controls to Blizzard’s interface in World of Warcraft: Forever.
 
-## Features
+- Manage buttons on a square minimap.
+- Adjust action button borders, keybind labels and status indicators.
+- Customize damage meter headers and backgrounds.
+- Display separate, stacked or combined swing timers.
 
-- Minimap: square map and button management.
-- Action Bars: compact or borderless buttons, keybind labels and visual indicators.
-- Damage Meter: compact headers and backgrounds.
-- Swing Timer: separate, stacked or combined bars.
+## Installation and use
 
-## Installation
+Copy `NativeInterface` and the four `NativeInterface_*` folders into `Interface/AddOns`. Enable the parent and the modules you use. The damage meter and swing timer modules require their corresponding Blizzard features.
 
-Download from [Releases](https://github.com/buelbuel/NativeInterface/releases) and extract the addon folders into `Interface/AddOns`. Enable NativeInterface and the desired modules. Configure under Settings → AddOns → NativeInterface. Use Blizzard Edit Mode for positioning. Enable Blizzard's damage meter and swing timer to use those modules.
+Configure modules under Settings → AddOns → NativeInterface. Use Edit Mode for placement and `/nativeinterface` to check module status.
 
-Part of [NativeSuite](https://github.com/buelbuel/NativeSuite).
+[Releases](https://github.com/buelbuel/NativeInterface/releases) · [NativeSuite](https://github.com/buelbuel/NativeSuite)

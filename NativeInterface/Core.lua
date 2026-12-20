@@ -8,7 +8,7 @@ UI.catalog = {
     {key="ActionBars", title="Action Bars"},
 }
 
--- Report at the original stack, and retain the error for /nativeinterface status.
+-- Report at the original stack, and retain the error for /nativeinterface.
 function UI.Try(key, stage, run)
     return xpcall(run, function(err)
         local message = key.." "..stage.." failed - "..tostring(err)
