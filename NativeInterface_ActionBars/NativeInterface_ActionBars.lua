@@ -5,21 +5,20 @@ if not db then return end
 -- Cosmetic only: no secure attributes, replacement buttons, state drivers,
 -- binding changes, custom cooldowns or action bar layout.
 local defaults = {
-    style = "compact", keys = "compact", keyOpacity = 1,
-    hideMacros = false, rangeTint = false, desaturate = false,
-    subtleProc = false, hidePage = false, compactCooldown = false,
+    style = "native", keys = "native", keyOpacity = 1,
+    hideMacros = false, rangeTint = true, desaturate = true,
+    subtleProc = true, compactCooldown = false,
 }
 for key, value in pairs(defaults) do
     if type(db[key]) ~= type(value) then db[key] = value end
 end
-if db.style ~= "native" and db.style ~= "borderless" then db.style = "compact" end
-if db.keys ~= "native" and db.keys ~= "hidden" then db.keys = "compact" end
+if db.style ~= "native" and db.style ~= "compact" and db.style ~= "borderless" then db.style = defaults.style end
+if db.keys ~= "native" and db.keys ~= "compact" and db.keys ~= "hidden" then db.keys = defaults.keys end
 db.keyOpacity = math.max(0, math.min(1, db.keyOpacity))
 
 local buttons, pendingAlerts = {}, {}
 local loader = CreateFrame("Frame")
-local page, pageAlpha, hovering, settingsPending
-local pageHidden = false
+local settingsPending
 -- Only the last settings applied outside combat may affect live event handlers.
 local active = {}
 
@@ -242,14 +241,6 @@ local function ApplyUsable(button, state, gray, reset)
     end
 end
 
-local function ApplyPage()
-    local hide = active.hidePage and not hovering and not KeybindFrames_InQuickKeybindMode()
-    if pageHidden ~= hide then
-        page:SetAlpha(hide and 0 or pageAlpha)
-        pageHidden = hide
-    end
-end
-
 local function Listen(event, enabled)
     if enabled then loader:RegisterEvent(event) else loader:UnregisterEvent(event) end
 end
@@ -279,8 +270,6 @@ local function ApplySettings(key)
         Listen("UPDATE_BINDINGS", custom)
         Listen("GAME_PAD_ACTIVE_CHANGED", custom)
     end
-    if not key or key == "hidePage" then ApplyPage() end
-    if key == "hidePage" then return end
     for button, state in pairs(buttons) do
         if not key or key == "style" or key == "rangeTint" then
             ApplyShape(button, state)
@@ -351,7 +340,6 @@ local function Refresh()
             end
         end
         RequestApply("keys")
-        ApplyPage()
     end
     if procs and not globalUpdate and active.proc then
         for button in pairs(ActionButtonSpellAlertManager.activeAlerts) do
@@ -402,7 +390,6 @@ end
 
 local function BindingsChanged()
     if active.keys == "native" and active.keyOpacity == 1 then
-        if active.hidePage then ApplyPage() end
         return
     end
     bindings = true
@@ -441,12 +428,6 @@ local function Install()
         bar:HookScript("OnShow", BarShown)
     end
     assert(next(buttons), "Blizzard action buttons unavailable")
-    page = MainActionBar.ActionBarPageNumber
-    pageAlpha = page:GetAlpha()
-    for _, arrow in ipairs({page.UpButton, page.DownButton}) do
-        arrow:HookScript("OnEnter", function() hovering = true; ApplyPage() end)
-        arrow:HookScript("OnLeave", function() hovering = false; ApplyPage() end)
-    end
     ApplySettings()
     -- UpdateAction emits this after UpdateShownButtons, including paging,
     -- shapeshifting and drag/drop. Never hook or call the secure methods.
@@ -488,7 +469,6 @@ UI.settings.ActionBars = function(category)
     Control("rangeTint", "Out-of-range tint", "Add a subtle red overlay when Blizzard reports an action out of range.")
     Control("desaturate", "Desaturate unusable actions", "Keep native mana tint and level-link lock indicators.")
     Control("subtleProc", "Subtle proc glow", "Dim standard spell activation alerts without changing their animations.")
-    Control("hidePage", "Hide page controls", "Reveal the page arrows and number on mouseover or in Quick Keybind Mode.")
     Control("compactCooldown", "Compact cooldown text", "Use smaller text when Blizzard shows cooldown numbers.")
 end
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.3.1
+
+- **Minimap:** Addon button consolidation is enabled by default; AddOn Compartment stays native.
+- **Damage Meter:** Native header and background are the defaults.
+- **Swing Timer:** Combined stack with Native bevel and elapsed progress is the default.
+- **Action Bars:** Native buttons and keybinds, with range tint, desaturation and subtle proc glow enabled by default. Removed Hide page controls; use Blizzard's own setting instead.
+
 ## 3.3.0
 
 - Renamed the addon and all modules to NativeInterface.

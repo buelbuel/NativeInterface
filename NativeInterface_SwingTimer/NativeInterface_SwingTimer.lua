@@ -4,7 +4,7 @@ if not db then return end
 
 local group, entries, queued, failed, missingAnchorWarned
 local loader = CreateFrame("Frame")
-local defaults = {layout="separate", style="slim", direction="elapsed",
+local defaults = {layout="stack", style="resource", direction="elapsed",
     spacing=3, thickness=4}
 local options = {
     layout={

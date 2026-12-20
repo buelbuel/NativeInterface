@@ -2,15 +2,15 @@ local UI = NativeInterface
 local store = UI.Register("DamageMeter")
 if not store then return end
 
-local defaults = { header = "transparent", background = "flat", showHandle = true, editHeader = true }
+local defaults = { header = "native", background = "native", showHandle = true, editHeader = true }
 for key, value in pairs(defaults) do
     if type(store[key]) ~= type(value) then store[key] = value end
 end
 
 local headers = { {"native", "Native"}, {"transparent", "Transparent"}, {"headerless", "Headerless"} }
 local backgrounds = { {"native", "Native"}, {"flat", "Flat"}, {"transparent", "Transparent"} }
-if store.header ~= "native" and store.header ~= "headerless" then store.header = defaults.header end
-if store.background ~= "native" and store.background ~= "transparent" then store.background = defaults.background end
+if store.header ~= "native" and store.header ~= "transparent" and store.header ~= "headerless" then store.header = defaults.header end
+if store.background ~= "native" and store.background ~= "flat" and store.background ~= "transparent" then store.background = defaults.background end
 local headerSetting
 local events = CreateFrame("Frame")
 local windows = {}

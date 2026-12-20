@@ -10,7 +10,7 @@ local positions = {
     {"HIDDEN", "Hidden"},
 }
 db.compartmentPosition = db.compartmentPosition or "NATIVE"
-db.consolidateButtons = db.consolidateButtons == true
+if type(db.consolidateButtons) ~= "boolean" then db.consolidateButtons = true end
 local events = CreateFrame("Frame")
 local MASK = "Interface\\ChatFrame\\ChatFrameBackground"
 local border, queued, layoutRunning
@@ -577,7 +577,7 @@ UI.settings.Minimap = function(category)
         return list:GetData()
     end)
     local consolidate = Settings.RegisterProxySetting(category, "NativeInterface_ConsolidateButtons", Settings.VarType.Boolean,
-        "Consolidate addon buttons", false, function() return db.consolidateButtons end,
+        "Consolidate addon buttons", true, function() return db.consolidateButtons end,
         function(value)
             db.consolidateButtons = value
             ScheduleWork(value, true)
