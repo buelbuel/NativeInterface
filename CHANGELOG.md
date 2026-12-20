@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.3.0
+
+- Renamed the addon and all modules to NativeInterface.
+- Simplified documentation and release packaging.
+
 ## 3.2.3 — 2026-12-19
 
 - **Minimap:** Native is now the default AddOn Compartment position for new profiles and resets. Existing settings keep their placement.

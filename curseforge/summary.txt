@@ -1,0 +1,1 @@
+Square minimap, action bars, damage meter and swing timer enhancements for WoW Forever.
