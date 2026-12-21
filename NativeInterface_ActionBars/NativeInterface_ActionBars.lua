@@ -220,6 +220,7 @@ local function ApplyProc(button, state)
     end
 end
 
+local desaturated = {}
 local function ApplyUsable(button, state, gray, reset)
     if not active.desaturate and not state.desaturated then return end
     local slot, occupied = button.action, button.icon:IsShown()
@@ -232,11 +233,13 @@ local function ApplyUsable(button, state, gray, reset)
     if active.desaturate and gray then
         -- Native Update resets desaturation, even for an unchanged slot.
         if reset or not state.desaturated then button.icon:SetDesaturated(true) end
+        desaturated[button] = state
         state.desaturated = true
     elseif state.desaturated then
         local locked = C_LevelLink and C_LevelLink.IsActionLocked(slot)
         if issecretvalue(locked) then return end
         button.icon:SetDesaturated(locked == true)
+        desaturated[button] = nil
         state.desaturated = nil
     end
 end
@@ -260,10 +263,8 @@ local function ApplySettings(key)
         Listen("ACTION_RANGE_CHECK_UPDATE", active.range)
         Listen("ACTION_USABLE_CHANGED", active.desaturate)
         Listen("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", active.proc)
-        Listen("SPELL_UPDATE_ICON", active.dynamic)
+        Listen("SPELL_UPDATE_ICON", active.desaturate or active.proc)
         Listen("PLAYER_ENTERING_WORLD", active.dynamic)
-        -- A layout can reveal individual slots without showing the bar again.
-        Listen("EDIT_MODE_LAYOUTS_UPDATED", active.dynamic)
     end
     if not key or key == "keys" or key == "keyOpacity" then
         local custom = active.keys ~= "native" or active.keyOpacity ~= 1
@@ -355,14 +356,14 @@ local function Refresh()
             if active.range and (update or state.range ~= nil) then
                 ApplyRange(button, state, state.range)
             end
-            if active.desaturate and (update or state.gray ~= nil) then
-                ApplyUsable(button, state, state.gray, update)
+            if active.desaturate and (update or state.repair or state.gray ~= nil) then
+                ApplyUsable(button, state, state.gray, update or state.repair)
             end
             if update and active.proc and state.alert ~= button.SpellActivationAlert then
                 ApplyProc(button, state)
             end
         end
-        state.update, state.range, state.gray = nil, nil, nil
+        state.update, state.range, state.gray, state.repair = nil, nil, nil, nil
     end
     wipe(changed)
     globalUpdate, procs = false, false
@@ -396,11 +397,10 @@ local function BindingsChanged()
     Queue()
 end
 
--- A bar becoming visible runs the buttons' OnShow -> Update without an
--- action change. Recheck only that bar, after the native scripts finish.
-local function BarShown(bar)
-    if not active.dynamic then return end
-    for _, button in ipairs(bar.actionButtons) do ActionChanged(nil, button) end
+-- Native OnShow updates a slot even if its action did not change.
+-- Individual hooks also cover slots revealed by an Edit Mode layout.
+local function ButtonShown(button)
+    ActionChanged(nil, button)
 end
 
 local function Skin(button)
@@ -414,6 +414,7 @@ local function Skin(button)
         if issecretvalue(mask) then return end
         if mask == button.IconMask then masked = true; break end
     end
+    button:HookScript("OnShow", ButtonShown)
     buttons[button] = {
         style = "native", full = false, masked = masked, hiddenName = false,
         slotArtAlpha = button.SlotArt:GetAlpha(), slotBackgroundAlpha = button.SlotBackground:GetAlpha(),
@@ -425,7 +426,6 @@ local function Install()
     for _, bar in ipairs({MainActionBar, MultiBarBottomLeft, MultiBarBottomRight,
         MultiBarRight, MultiBarLeft, MultiBar5, MultiBar6, MultiBar7}) do
         for _, button in ipairs(bar.actionButtons) do Skin(button) end
-        bar:HookScript("OnShow", BarShown)
     end
     assert(next(buttons), "Blizzard action buttons unavailable")
     ApplySettings()
@@ -507,8 +507,19 @@ loader:SetScript("OnEvent", function(self, event, ...)
         if not next(changed) then return end
     elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" then
         procs = true
-    else
+    elseif event == "SPELL_UPDATE_ICON" then
+        -- Native Update clears icon desaturation and can acquire an alert.
+        -- Preserve any more recent slot-specific usability event.
+        for button, state in pairs(desaturated) do
+            state.repair = true
+            changed[button] = state
+        end
+        procs = active.proc
+        if not procs and not next(changed) then return end
+    elseif event == "PLAYER_ENTERING_WORLD" then
         globalUpdate = true
+    else
+        return
     end
     Queue()
 end)

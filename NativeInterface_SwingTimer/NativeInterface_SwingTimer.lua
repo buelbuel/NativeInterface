@@ -61,7 +61,7 @@ local function Label(parent)
 end
 
 -- Called after native SetFormattedText (after SetValue in Reset/OnUpdate).
--- ClearSwingTimer ends with ApplyRangePresentation, including when hidden.
+-- ClearSwingTimer uses plain SetText and needs a separate notification.
 local function Progress(e)
     if failed or not e.visible then return end
     local source = e.frame.StatusBar
@@ -70,13 +70,20 @@ local function Progress(e)
     local value = sample and e.sample or source:GetValue()
     -- SetValue accepts restricted values. If a client restricts this
     -- fraction, mirror the leading edge in C instead of doing Lua math.
-    local reverse = e.remaining and issecretvalue(value)
+    local restricted = issecretvalue(value)
+    local reverse = e.remaining and restricted
     if e.reverse ~= reverse then
         e.reverse = reverse
         e.bar:SetReverseFill(reverse)
     end
     if e.remaining and not reverse and (sample or running) then value = 1 - value end
-    e.bar:SetValue(value)
+    if restricted then
+        e.lastValue = nil
+        e.bar:SetValue(value)
+    elseif value ~= e.lastValue then
+        e.lastValue = value
+        e.bar:SetValue(value)
+    end
     if e.showTime then
         local text = sample and e.sampleTime or source.TimeLabel:GetText()
         -- Never compare, retain or inspect restricted countdown values.
@@ -95,17 +102,29 @@ local function TrackOpacity()
     for _, lane in ipairs(entries) do
         if lane.visible then opacity = math.max(opacity, lane.view:GetAlpha()) end
     end
+    if group.lastOpacity == opacity then return end
+    group.lastOpacity = opacity
     group.track:SetAlpha(opacity)
     group.border:SetAlpha(opacity)
 end
 
-local function Range(e)
+local function Opacity(e)
     if failed or not e.visible then return end
     local f = e.frame
-    local alpha = f.StatusBar:GetAlpha()
-    e.view:SetAlpha(alpha * f:GetAlpha())
+    local alpha = f.StatusBar:GetAlpha() * f:GetAlpha()
+    if e.alpha == alpha then return end
+    e.alpha = alpha
+    e.view:SetAlpha(alpha)
     if group.track:IsShown() then TrackOpacity() end
-    if f:IsOutOfRange() then
+end
+
+local function Range(e)
+    if failed or not e.visible then return end
+    Opacity(e)
+    local out = e.frame:IsOutOfRange()
+    if e.out == out and e.coloredTitle == e.showTitle then return end
+    e.out, e.coloredTitle = out, e.showTitle
+    if out then
         e.title:SetTextColor(1,0.2,0.2)
         e.time:SetTextColor(1,0.2,0.2)
     else
@@ -113,7 +132,6 @@ local function Range(e)
         if not e.showTitle then e.time:SetTextColor(e.r,e.g,e.b)
         else e.time:SetTextColor(1,1,1) end
     end
-    Progress(e)
 end
 
 local function CreateLane(frame, short, r, g, b, sample, sampleTime)
@@ -130,8 +148,9 @@ local function CreateLane(frame, short, r, g, b, sample, sampleTime)
     -- Do not hide the timer itself. OnHide destroys its active swing.
     view:Hide()
     hooksecurefunc(frame.StatusBar.TimeLabel, "SetFormattedText", function() Progress(e) end)
+    hooksecurefunc(frame, "ClearSwingTimer", function() Progress(e) end)
     hooksecurefunc(frame, "ApplyRangePresentation", function() Range(e) end)
-    hooksecurefunc(frame, "SetAlpha", function() Range(e) end)
+    hooksecurefunc(frame, "SetAlpha", function() Opacity(e) end)
     return e
 end
 
@@ -202,6 +221,7 @@ local function PaintLane(e, p, ownTrack, width, height)
     e.remaining = p.direction == "remaining"
     view:Show()
     Range(e)
+    Progress(e)
 end
 
 local function Separate(p)
@@ -294,6 +314,7 @@ local function Refresh()
         end
         Separate(p)
     end
+    if group.track:IsShown() then TrackOpacity() end
     group:Show()
 end
 
