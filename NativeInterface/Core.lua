@@ -52,7 +52,11 @@ function UI.Smooth(tex)
 end
 
 SLASH_NATIVEINTERFACE1 = "/nativeinterface"
-SlashCmdList.NATIVEINTERFACE = function()
+SlashCmdList.NATIVEINTERFACE = function(msg)
+    if msg=="options" and UI.category then
+        Settings.OpenToCategory(UI.category:GetID())
+        return
+    end
     print("NativeInterface", UI.version, "Settings", UI.category and "registered" or "unavailable")
     local guid = UnitGUID("player")
     for _, module in ipairs(UI.catalog) do

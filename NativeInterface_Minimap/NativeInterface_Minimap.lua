@@ -11,6 +11,8 @@ local positions = {
 }
 db.compartmentPosition = db.compartmentPosition or "NATIVE"
 if type(db.consolidateButtons) ~= "boolean" then db.consolidateButtons = true end
+if type(db.exclusions)~="table" then db.exclusions={} end
+if db.appearance~="modern" then db.appearance="native" end
 local events = CreateFrame("Frame")
 local MASK = "Interface\\ChatFrame\\ChatFrameBackground"
 local border, queued, layoutRunning
@@ -94,11 +96,29 @@ local function EnsureBorder()
     right:SetPoint("TOPLEFT", topRight, "BOTTOMLEFT")
     right:SetPoint("BOTTOMRIGHT", bottomRight, "TOPRIGHT")
 
-    border = true
+    border = {topLeft,topRight,bottomLeft,bottomRight,top,bottom,left,right}
+    border.flat={}
+    for _,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
+        local line=MinimapBackdrop:CreateTexture(nil,"OVERLAY",nil,2)
+        line:SetColorTexture(.28,.64,.78,1)
+        if edge=="TOP" or edge=="BOTTOM" then
+            line:SetHeight(2)
+            line:SetPoint(edge.."LEFT",Minimap,edge.."LEFT")
+            line:SetPoint(edge.."RIGHT",Minimap,edge.."RIGHT")
+        else
+            line:SetWidth(2)
+            line:SetPoint("TOP"..edge,Minimap,"TOP"..edge)
+            line:SetPoint("BOTTOM"..edge,Minimap,"BOTTOM"..edge)
+        end
+        border.flat[#border.flat+1]=line
+    end
 end
 
 local function ApplyGeometry()
     EnsureBorder()
+    local modern=db.appearance=="modern"
+    for _,piece in ipairs(border) do piece:SetShown(not modern) end
+    for _,piece in ipairs(border.flat) do piece:SetShown(modern) end
     local diel = MinimapCluster.DielFrame
     if diel and Minimap:GetEffectiveScale() > 0 then
         -- Keep Blizzard's native inverse scale and place the indicator on the top edge.
@@ -371,6 +391,10 @@ local function RouteClicks(entry, frame)
 end
 
 -- Forever exposes RegisterAddon but no unregister. Remove only our exact tables.
+local function LauncherID(frame,name)
+    return brokers[frame] and ("broker:"..name) or ("button:"..frame:GetName())
+end
+
 local function SyncButtons(geometry)
     local entries = compartment.registeredAddons
     local enabled = ready and db.consolidateButtons and db.compartmentPosition ~= "HIDDEN"
@@ -390,7 +414,8 @@ local function SyncButtons(geometry)
         for frame, name in pairs(names) do
             local broker = brokers[frame]
             local parent = frame:GetParent()
-            if (frame:IsShown() or hidden[frame]) and not frame:IsProtected()
+            if not db.exclusions[LauncherID(frame,name)]
+                and (frame:IsShown() or hidden[frame]) and not frame:IsProtected()
                 and (parent == Minimap or parent == MinimapBackdrop) and frame:IsEnabled()
                 and not (broker and frame.db and frame.db.hide)
                 and frame:GetScript("OnClick") and not frame:GetScript("OnMouseWheel") then
@@ -563,8 +588,54 @@ end
 
 local function ScheduleGeometry() ScheduleWork(false, true) end
 local function RecoverShape() ScheduleWork(false, true, true) end
-UI.settings.Minimap = function(category)
-    local position = Settings.RegisterProxySetting(category, "NativeInterface_CompartmentPosition", Settings.VarType.String,
+function UI.ClearExclusions()
+    wipe(db.exclusions)
+    ScheduleWork(true,true)
+end
+
+local function Exclusions(button)
+    if InCombatLockdown() then print("NativeInterface | Choose launchers after combat.");return end
+    MenuUtil.CreateContextMenu(button,function(_,root)
+        root:CreateTitle("Keep on minimap")
+        local choices,ids={},{}
+        for frame,name in pairs(names) do
+            local id=LauncherID(frame,name)
+            if not ids[id] then choices[#choices+1]=id end
+            ids[id]=name
+        end
+        for id in pairs(db.exclusions) do
+            if not ids[id] then
+                choices[#choices+1]=id
+                ids[id]=id:gsub("^%w+:","").." (unloaded)"
+            end
+        end
+        table.sort(choices,function(a,b) return ids[a]<ids[b] end)
+        local function Checked(id) return db.exclusions[id]==true end
+        local function Toggle(id)
+            db.exclusions[id]=not db.exclusions[id] or nil
+            ScheduleWork(false,true)
+        end
+        for _,id in ipairs(choices) do
+            local suffix=id:match("^broker:") and " (LibDBIcon)" or ""
+            root:CreateCheckbox(ids[id]..suffix,Checked,Toggle,id)
+        end
+        if #choices==0 then root:CreateTitle("No launchers detected") end
+        if next(db.exclusions) then root:CreateButton("Clear exclusions",UI.ClearExclusions) end
+        if root.SetScrollMode then root:SetScrollMode(360) end
+    end)
+end
+
+UI.settings.Minimap = function(category,layout)
+    local appearance=UI.Option("Minimap","appearance",category,"NativeInterface_MapBorder",Settings.VarType.String,
+        "Map border","native",function() return db.appearance end,
+        function(value) db.appearance=value;ScheduleGeometry() end)
+    Settings.CreateDropdown(category,appearance,function()
+        local list=Settings.CreateControlTextContainer()
+        list:Add("native","Native")
+        list:Add("modern","Modern")
+        return list:GetData()
+    end)
+    local position = UI.Option("Minimap","compartmentPosition",category, "NativeInterface_CompartmentPosition", Settings.VarType.String,
         "AddOn Compartment", "NATIVE", function() return db.compartmentPosition end,
         function(value)
             restoreDisplay = value ~= "HIDDEN"
@@ -576,13 +647,15 @@ UI.settings.Minimap = function(category)
         for _, item in ipairs(positions) do list:Add(item[1], item[2]) end
         return list:GetData()
     end)
-    local consolidate = Settings.RegisterProxySetting(category, "NativeInterface_ConsolidateButtons", Settings.VarType.Boolean,
+    local consolidate = UI.Option("Minimap","consolidateButtons",category, "NativeInterface_ConsolidateButtons", Settings.VarType.Boolean,
         "Consolidate addon buttons", true, function() return db.consolidateButtons end,
         function(value)
             db.consolidateButtons = value
             ScheduleWork(value, true)
         end)
     Settings.CreateCheckbox(category, consolidate)
+    layout:AddInitializer(CreateSettingsButtonInitializer("Keep on minimap","Choose launchers",Exclusions,
+        "Checked launchers stay on the map when consolidation is on. Buttons hidden by their addon stay hidden.",false))
 end
 
 -- Blizzard's stock handler pings only inside the inscribed circle.

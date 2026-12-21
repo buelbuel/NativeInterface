@@ -219,7 +219,7 @@ end
 UI.settings.DamageMeter = function(category)
     local function Control(key, name, tooltip, options)
         local kind = options and Settings.VarType.String or Settings.VarType.Boolean
-        local setting = Settings.RegisterProxySetting(category, "NativeInterface_DamageMeter_" .. key,
+        local setting = UI.Option("DamageMeter",key,category, "NativeInterface_DamageMeter_" .. key,
             kind, name, defaults[key], function() return store[key] end, function(value)
                 store[key] = value
                 RefreshAll()

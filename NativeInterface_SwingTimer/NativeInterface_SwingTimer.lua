@@ -356,7 +356,7 @@ UI.settings.SwingTimer = function(category)
     InitializePreferences()
     local function Control(key, name, tooltip, low, high)
         local choices = options[key]
-        local proxy = Settings.RegisterProxySetting(category, "NativeInterface_SwingTimer_"..key,
+        local proxy = UI.Option("SwingTimer",key,category, "NativeInterface_SwingTimer_"..key,
             choices and Settings.VarType.String or Settings.VarType.Number,
             name, defaults[key], function() return db[key] end,
             function(value) Set(key, value) end)

@@ -3,6 +3,47 @@ local function Header(layout, title)
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(title))
 end
 
+-- Apply presets through the same proxies as manual edits. Keep module
+-- enablement, placement and unrelated customizations independent.
+local options = {}
+local modern = {
+    Minimap = {appearance="modern"},
+    DamageMeter = {header="transparent", background="flat"},
+    SwingTimer = {style="slim"},
+    ActionBars = {style="borderless", keys="compact"},
+}
+function UI.Option(module, key, category, variable, kind, title, default, get, set)
+    local setting=Settings.RegisterProxySetting(category,variable,kind,title,default,get,set)
+    options[module]=options[module] or {}
+    options[module][key]=setting
+    return setting
+end
+
+local function Apply(module, preset)
+    if InCombatLockdown() then print("NativeInterface | Change presets after combat.");return end
+    for name,controls in pairs(options) do
+        if not module or name==module then
+            for key,setting in pairs(controls) do
+                local value=modern[name][key]
+                if preset=="modern" and value~=nil then setting:SetValue(value)
+                elseif not preset or value~=nil then setting:SetValueToDefault() end
+            end
+            if not preset and name=="Minimap" then UI.ClearExclusions() end
+        end
+    end
+end
+local function Appearance(layout, module)
+    Header(layout,module and "Reset" or "Appearance")
+    local function Button(title,text,preset,tip)
+        layout:AddInitializer(CreateSettingsButtonInitializer(title,text,function() Apply(module,preset) end,tip,false))
+    end
+    if not module then
+        Button("Native appearance","Native","native","Restore Blizzard artwork and key labels for loaded modules.")
+        Button("Modern appearance","Modern","modern","Use a thin map border, flat meters, slim timers and borderless actions with compact keys.")
+    end
+    Button("Reset settings","Reset",nil,"Restore defaults for this page. On the main page this resets all loaded modules. Keeps enablement and Edit Mode positions.")
+end
+
 local function Reload(layout)
     layout:AddInitializer(CreateSettingsButtonInitializer("Apply module changes", "Reload UI", function()
         if InCombatLockdown() then
@@ -36,7 +77,8 @@ local function Module(root, overview, category, layout, module, guid)
     if not UI.modules[key] then
         Header(layout, "Enable in NativeInterface and reload.")
     else
-        UI.settings[key](category)
+        UI.settings[key](category,layout)
+        Appearance(layout,key)
     end
 end
 
@@ -58,6 +100,7 @@ loader:SetScript("OnEvent", function(self)
         end
     end
     Reload(layout)
+    Appearance(layout)
     Settings.RegisterAddOnCategory(root)
     UI.category = root
 end)

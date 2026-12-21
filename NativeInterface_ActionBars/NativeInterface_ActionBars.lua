@@ -442,7 +442,7 @@ UI.settings.ActionBars = function(category)
     local function Control(key, name, tooltip, choices)
         local kind = choices and Settings.VarType.String
             or (key == "keyOpacity" and Settings.VarType.Number or Settings.VarType.Boolean)
-        local setting = Settings.RegisterProxySetting(category, "NativeInterface_ActionBars_"..key,
+        local setting = UI.Option("ActionBars",key,category, "NativeInterface_ActionBars_"..key,
             kind, name, defaults[key], function() return db[key] end, function(value)
                 if db[key] == value then return end
                 db[key] = value
