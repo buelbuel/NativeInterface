@@ -8,7 +8,7 @@ UI.catalog = {
     {key="ActionBars", title="Action Bars"},
 }
 
--- Report at the original stack, and retain the error for /nativeinterface.
+-- Report at the original stack, and retain the error for /ni.
 function UI.Try(key, stage, run)
     return xpcall(run, function(err)
         local message = key.." "..stage.." failed - "..tostring(err)
@@ -51,7 +51,7 @@ function UI.Smooth(tex)
     return tex
 end
 
-SLASH_NATIVEINTERFACE1 = "/nativeinterface"
+SLASH_NATIVEINTERFACE1 = "/ni"
 SlashCmdList.NATIVEINTERFACE = function(msg)
     if msg=="options" and UI.category then
         Settings.OpenToCategory(UI.category:GetID())

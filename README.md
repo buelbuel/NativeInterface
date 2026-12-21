@@ -11,7 +11,7 @@ NativeInterface adds configurable controls to Blizzard’s interface in World of
 
 Copy `NativeInterface` and the four `NativeInterface_*` folders into `Interface/AddOns`. Enable the parent and the modules you use. The damage meter and swing timer modules require their corresponding Blizzard features.
 
-Open Settings → AddOns → NativeInterface with `/nativeinterface options`. Use Edit Mode for placement and `/nativeinterface` to check module status.
+Open Settings → AddOns → NativeInterface with `/ni options`. Use Edit Mode for placement and `/ni` to check module status.
 
 - Choose **Native** for Blizzard artwork or **Modern** for a thin minimap border, flat damage meter, slim swing timers and borderless action buttons with compact keys. Presets affect loaded modules. You can customize each module afterward.
 - Under **Minimap → Keep on minimap**, choose which launchers stay visible when consolidation is on. Uncheck a launcher to allow consolidation again. Buttons hidden by their own addon stay hidden.

@@ -96,7 +96,7 @@ loader:SetScript("OnEvent", function(self)
         if not UI.Try(module.key, "settings", function()
             Module(root, layout, category, page, module, guid)
         end) then
-            Header(page, "Settings failed to load. Run /nativeinterface.")
+            Header(page, "Settings failed to load. Run /ni.")
         end
     end
     Reload(layout)
