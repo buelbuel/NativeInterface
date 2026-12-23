@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.4.2
+
+- Remove damage-meter row styling hooks, ScrollBox initialization callbacks and row click overrides to avoid the restricted `specIconID` taint path reported in 3.4.1.
+- Retain Modern window chrome and action buttons. Leave all combat rows and spell breakdown entries under Blizzard control.
+- Defer window cosmetic refreshes outside native update callbacks. Headerless context menus remain available on empty window space.
+
 ## 3.4.1
 
 - Add a dedicated Modern action-button style with square icons, one-unit neutral edges and native action feedback.

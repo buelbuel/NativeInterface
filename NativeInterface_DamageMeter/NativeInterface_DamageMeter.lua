@@ -2,7 +2,7 @@ local UI = NativeInterface
 local store = UI.Register("DamageMeter")
 if not store then return end
 
-local defaults = { header = "native", background = "native", rowStyle = "native", showHandle = true, editHeader = true }
+local defaults = { header = "native", background = "native", showHandle = true, editHeader = true }
 for key, value in pairs(defaults) do
     if type(store[key]) ~= type(value) then store[key] = value end
 end
@@ -11,45 +11,14 @@ local headers = { {"native", "Native"}, {"modern", "Modern"}, {"transparent", "T
 local backgrounds = { {"native", "Native"}, {"flat", "Flat"}, {"transparent", "Transparent"} }
 if store.header ~= "native" and store.header ~= "transparent" and store.header ~= "headerless" and store.header ~= "modern" then store.header = defaults.header end
 if store.background ~= "native" and store.background ~= "flat" and store.background ~= "transparent" then store.background = defaults.background end
-if store.rowStyle ~= "native" and store.rowStyle ~= "modern" then store.rowStyle = defaults.rowStyle end
 local live = {}
 for key in pairs(defaults) do live[key] = store[key] end
 local headerSetting
 local events = CreateFrame("Frame")
 local windows = {}
 
--- Only static texture art is changed. Blizzard retains class tint, values,
--- sizing, row recycling and click handlers, including restricted data.
-local rowStyles = setmetatable({}, {__mode = "k"})
-local function ModernTrack(entry)
-    entry:GetBackground():SetColorTexture(unpack(UI.colors.track))
-    entry:GetBackgroundEdge():Hide()
-end
-local function SkinRow(entry)
-    local modern = live.rowStyle == "modern"
-    local state = rowStyles[entry]
-    if not state then
-        if not modern then return end
-        state = {modern=false}
-        rowStyles[entry] = state
-        hooksecurefunc(entry, "UpdateStyle", function()
-            if state.modern and live.rowStyle == "modern" then ModernTrack(entry) end
-        end)
-    end
-    if state.modern == modern then return end
-    state.modern = modern
-    if modern then
-        entry:GetStatusBarTexture():SetTexture("Interface\\Buttons\\WHITE8X8")
-        ModernTrack(entry)
-    else
-        -- Forever defines this fill atlas in DamageMeterEntry.xml.
-        entry:GetStatusBarTexture():SetAtlas("UI-HUD-CoolDownManager-Bar")
-        local track = entry:GetBackground()
-        track:SetAtlas(entry:GetBackgroundAtlasForStyle(entry:GetStyle()))
-        track:SetVertexColor(1,1,1,1)
-        entry:GetBackgroundEdge():SetShown(entry:GetBackgroundEdgeVisibilityForStyle(entry:GetStyle()))
-    end
-end
+-- Keep appearance strictly on window chrome. Never hook or modify pooled
+-- entries: Blizzard initializes them with restricted combat data.
 
 local function AddDropdown(root, title, dropdown)
     -- SetupMenu replaces the generator when the window's state changes.
@@ -129,7 +98,7 @@ local function Skin(window)
     local source = container.SourceWindow
     local nativeHeight = header:GetHeight()
     local panel, spells, panelEdge, sourceEdge
-    local mode, background, showHandle, rowStyle
+    local mode, background, showHandle
     local headerFill = window:CreateTexture(nil, "BACKGROUND", nil, 1)
     headerFill:SetAllPoints(header)
     headerFill:SetColorTexture(unpack(UI.colors.header))
@@ -140,7 +109,6 @@ local function Skin(window)
         local r,g,b,a = label:GetTextColor()
         if not hasanysecretvalues(r,g,b,a) then textColors[label]={r,g,b,a} end
     end
-    local hookedRows = setmetatable({}, {__mode = "k"})
 
     -- The session window outlives recycled rows and owns the context menu.
     local function MouseDown(_, button)
@@ -150,19 +118,7 @@ local function Skin(window)
         end
     end
 
-    -- SetupEntry registers both mouse buttons on acquisition. InitEntry then
-    -- replaces OnClick on every bind. Keep that script native so left clicks
-    -- (including Shift) can open a breakdown with restricted combat data.
-    local function Bind(entry)
-        if not hookedRows[entry] then
-            entry:HookScript("OnMouseDown", MouseDown)
-            hookedRows[entry] = true
-        end
-        entry:RegisterForClicks("LeftButtonDown")
-    end
-
     local function ApplyHeader(nextMode)
-        local wasHeaderless = mode == "headerless"
         mode = nextMode
         local visible = mode ~= "headerless"
         local modern = mode == "modern"
@@ -190,14 +146,7 @@ local function Skin(window)
             container.Background:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
         end
 
-        if not visible then
-            window:ForEachEntryFrame(Bind)
-            Bind(container.LocalPlayerEntry)
-        elseif wasHeaderless then
-            for entry in pairs(hookedRows) do
-                entry:RegisterForClicks("LeftButtonDown", "RightButtonDown")
-            end
-        end
+
     end
 
     local function Opacity()
@@ -205,14 +154,14 @@ local function Skin(window)
         local alpha = window:GetBackgroundAlpha()
         panel:SetAlpha(alpha)
         spells:SetAlpha(alpha)
-        local edge = live.rowStyle == "modern"
+        local edge = live.header == "modern"
         UI.ShowEdge(panelEdge, edge, alpha)
         UI.ShowEdge(sourceEdge, edge, alpha)
     end
 
     local function Refresh()
         local nextMode = HeaderMode(window)
-        if nextMode ~= mode then ApplyHeader(nextMode) end
+        if nextMode ~= mode then ApplyHeader(nextMode); Opacity() end
         if live.background ~= background then
             background = live.background
             container.Background:SetShown(background == "native")
@@ -230,13 +179,6 @@ local function Skin(window)
                 end
             end
         end
-        if rowStyle ~= live.rowStyle then
-            rowStyle = live.rowStyle
-            window:ForEachEntryFrame(SkinRow)
-            SkinRow(container.LocalPlayerEntry)
-            source:ForEachEntryFrame(SkinRow)
-            Opacity()
-        end
         if showHandle ~= live.showHandle then
             showHandle = live.showHandle
             ShowGrip(container.ResizeButton)
@@ -253,21 +195,20 @@ local function Skin(window)
             SizeGrip(source.ResizeButton, source)
         end
     end)
-    hooksecurefunc(window, "UpdateBackground", Opacity)
-    hooksecurefunc(window, "SetupEntry", function(_, entry)
-        if mode == "headerless" then Bind(entry) end
-        SkinRow(entry)
-    end)
-    -- Breakdown rows use a separate ScrollBox and native initializer.
-    ScrollUtil.AddInitializedFrameCallback(source:GetScrollBox(), function(_, entry)
-        SkinRow(entry)
-    end, events)
-    hooksecurefunc(window, "SetMinimized", Refresh)
-    hooksecurefunc(window, "SetNonInteractive", function()
-        -- ForEachEntryFrame excludes the pinned player.
-        container.LocalPlayerEntry:EnableMouse(not window:IsNonInteractive())
-        Refresh()
-    end)
+    -- Coalesce window-only cosmetics outside the native update stack.
+    local queued
+    local function QueueRefresh()
+        if queued then return end
+        queued = true
+        C_Timer.After(0, function()
+            queued = nil
+            Refresh()
+            Opacity()
+        end)
+    end
+    hooksecurefunc(window, "UpdateBackground", QueueRefresh)
+    hooksecurefunc(window, "SetMinimized", QueueRefresh)
+    hooksecurefunc(window, "SetNonInteractive", QueueRefresh)
     -- The ScrollBox handles the wheel. Leave empty-space drags on the window.
     window:HookScript("OnMouseDown", MouseDown)
     if container.ScrollBox:IsMouseClickEnabled() then
@@ -277,7 +218,6 @@ local function Skin(window)
     if window:IsNonInteractive() then
         window:EnableMouse(false)
         container.ResizeButton:EnableMouse(false)
-        container.LocalPlayerEntry:EnableMouse(false)
     end
     windows[window] = Refresh
     Refresh()
@@ -317,9 +257,8 @@ UI.settings.DamageMeter = function(category)
         return setting
     end
     headerSetting = Control("header", "Header",
-        "Headerless meters use right-click for menus. Minimized and noninteractive meters keep controls.", headers)
+        "Headerless meters use right-click on empty window space for menus. Rows keep Blizzard clicks. Minimized and noninteractive meters keep controls.", headers)
     Control("background", "Background", "Applies to meter and breakdown panels. Bar tracks stay visible.", backgrounds)
-    Control("rowStyle", "Bar appearance", "Modern uses flat fills and charcoal tracks without changing Blizzard colors or values.", {{"native","Native"},{"modern","Modern"}})
     Control("showHandle", "Show resize handle", "Hiding the artwork keeps the native resize area active.")
     Control("editHeader", "Restore native header in Edit Mode", "Temporarily show Blizzard's full header while editing.")
 end
@@ -328,7 +267,8 @@ local function Install()
     assert(DamageMeter, "Blizzard_DamageMeter unavailable")
     DamageMeter:ForEachSessionWindow(Skin)
     hooksecurefunc(DamageMeter, "SetupSessionWindow", function(owner, index)
-        Skin(owner:GetSessionWindow(index))
+        local window = owner:GetSessionWindow(index)
+        C_Timer.After(0, function() Skin(window) end)
     end)
     SizeGrip(DamageMeter.EditModeResizeButton)
     ShowGrip(DamageMeter.EditModeResizeButton)
