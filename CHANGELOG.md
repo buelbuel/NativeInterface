@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.3.2
+
+- Package the current appearance settings, individual minimap exclusions and Swing Timer updates. Use `/ni` to open settings.
+
 ## 3.3.1
 
 - **Minimap:** Addon button consolidation is enabled by default; AddOn Compartment stays native.

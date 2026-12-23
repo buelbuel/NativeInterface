@@ -2,7 +2,7 @@
 ## Title: Minimap
 ## Notes: Square native map and launcher placement.
 ## Author: masHugac
-## Version: 3.3.1
+## Version: 3.3.2
 ## IconTexture: Interface\Icons\INV_Misc_Map02
 ## Group: NativeInterface
 ## Dependencies: NativeInterface

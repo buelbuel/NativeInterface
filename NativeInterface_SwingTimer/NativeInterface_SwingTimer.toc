@@ -2,7 +2,7 @@
 ## Title: Swing Timer
 ## Notes: Weapon tracks powered by Blizzard swing timers.
 ## Author: masHugac
-## Version: 3.3.1
+## Version: 3.3.2
 ## IconTexture: Interface\Icons\INV_Sword_04
 ## Group: NativeInterface
 ## Dependencies: NativeInterface
