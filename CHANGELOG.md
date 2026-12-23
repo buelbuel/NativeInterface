@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.4.1
+
+- Add a dedicated Modern action-button style with square icons, one-unit neutral edges and native action feedback.
+- Add a compact Modern damage-meter header, flat colored fills and charcoal tracks in the meter and spell breakdown. Keep native controls and data.
+- Provide independent Native / Modern presets for Action Bars and Damage Meter; defer meter appearance-setting changes until out of combat.
+
 ## 3.4.0
 
 - Give Modern a thinner minimap edge, charcoal meter and flat weapon tracks. Improve compact key labels and soften the optional range tint.

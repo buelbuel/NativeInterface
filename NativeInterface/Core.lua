@@ -3,6 +3,9 @@ NativeInterface = UI
 UI.colors = {
     surface = {.085, .089, .097, 1},
     border = {.29, .30, .32, 1},
+    header = {.105, .11, .12, 1},
+    track = {.12, .125, .133, 1},
+    text = {.86, .87, .88, 1},
     range = {.88, .22, .17, .24},
 }
 UI.version = C_AddOns.GetAddOnMetadata("NativeInterface", "Version")
@@ -54,6 +57,33 @@ function UI.Smooth(tex)
     tex:SetSnapToPixelGrid(false)
     tex:SetTexelSnappingBias(0)
     return tex
+end
+
+-- Static one-unit edge, attached to a visual region rather than a new frame.
+function UI.Edge(owner, anchor)
+    local edges = {}
+    local function Strip(p1, p2, horizontal)
+        local tex = owner:CreateTexture(nil, "OVERLAY", nil, -1)
+        tex:SetColorTexture(unpack(UI.colors.border))
+        tex:SetPoint(p1, anchor, p1)
+        tex:SetPoint(p2, anchor, p2)
+        if horizontal then tex:SetHeight(1) else tex:SetWidth(1) end
+        tex:Hide()
+        edges[#edges+1] = tex
+    end
+    Strip("TOPLEFT", "TOPRIGHT", true)
+    Strip("BOTTOMLEFT", "BOTTOMRIGHT", true)
+    Strip("TOPLEFT", "BOTTOMLEFT", false)
+    Strip("TOPRIGHT", "BOTTOMRIGHT", false)
+    return edges
+end
+
+function UI.ShowEdge(edges, shown, alpha)
+    if not edges then return end
+    for _, tex in ipairs(edges) do
+        if alpha then tex:SetAlpha(alpha) end
+        tex:SetShown(shown)
+    end
 end
 
 SLASH_NATIVEINTERFACE1 = "/ni"

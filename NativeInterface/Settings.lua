@@ -8,9 +8,9 @@ end
 local options = {}
 local modern = {
     Minimap = {appearance="modern"},
-    DamageMeter = {header="transparent", background="flat"},
+    DamageMeter = {header="modern", background="flat", rowStyle="modern"},
     SwingTimer = {style="slim"},
-    ActionBars = {style="borderless", keys="compact"},
+    ActionBars = {style="modern", keys="compact"},
 }
 function UI.Option(module, key, category, variable, kind, title, default, get, set)
     local setting=Settings.RegisterProxySetting(category,variable,kind,title,default,get,set)
@@ -33,13 +33,14 @@ local function Apply(module, preset)
     end
 end
 local function Appearance(layout, module)
-    Header(layout,module and "Reset" or "Appearance")
+    local presets = not module or module=="ActionBars" or module=="DamageMeter"
+    Header(layout,presets and "Appearance" or "Reset")
     local function Button(title,text,preset,tip)
         layout:AddInitializer(CreateSettingsButtonInitializer(title,text,function() Apply(module,preset) end,tip,false))
     end
-    if not module then
-        Button("Native appearance","Native","native","Restore Blizzard artwork and key labels for loaded modules.")
-        Button("Modern appearance","Modern","modern","Use a thin map border, flat meters, slim timers and borderless actions with compact keys.")
+    if presets then
+        Button("Native appearance","Native","native","Restore Blizzard artwork for "..(module and "this module." or "loaded modules."))
+        Button("Modern appearance","Modern","modern",module and "Apply the Modern style to this module." or "Use charcoal meters, flat class-colored bars, slim timers and thin-edged action icons.")
     end
     Button("Reset settings","Reset",nil,"Restore defaults for this page. On the main page this resets all loaded modules. Keeps enablement and Edit Mode positions.")
 end

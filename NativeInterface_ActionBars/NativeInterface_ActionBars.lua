@@ -12,7 +12,7 @@ local defaults = {
 for key, value in pairs(defaults) do
     if type(db[key]) ~= type(value) then db[key] = value end
 end
-if db.style ~= "native" and db.style ~= "compact" and db.style ~= "borderless" then db.style = defaults.style end
+if db.style ~= "native" and db.style ~= "compact" and db.style ~= "borderless" and db.style ~= "modern" then db.style = defaults.style end
 if db.keys ~= "native" and db.keys ~= "compact" and db.keys ~= "hidden" then db.keys = defaults.keys end
 db.keyOpacity = math.max(0, math.min(1, db.keyOpacity))
 
@@ -60,8 +60,11 @@ end
 
 -- Only called outside combat. Keep the icon, button and container anchored
 -- exactly as Blizzard placed them.
+local function FullStyle(style)
+    return style == "borderless" or style == "modern"
+end
 local function ApplyShape(button, state)
-    local full = active.style == "borderless"
+    local full = FullStyle(active.style)
     local icon, mask = button.icon, button.IconMask
     if full ~= state.full then
         if full then
@@ -81,6 +84,9 @@ local function ApplyShape(button, state)
         end
         FitOverlays(button, state, full)
         state.full = full
+    end
+    if active.style == "modern" and not state.edge then
+        state.edge = UI.Edge(button, icon)
     end
     if active.rangeTint and not state.tint then
         local tint = button:CreateTexture(nil, "ARTWORK", nil, -2)
@@ -102,11 +108,12 @@ local function ApplyArt(button, state)
     if style == "compact" then normal = normal * 0.35
     elseif style ~= "native" then normal = 0 end
     button.NormalTexture:SetAlpha(normal)
-    local bare = style == "borderless"
-    if bare ~= (state.style == "borderless") then
+    local bare = FullStyle(style)
+    if bare ~= FullStyle(state.style) then
         button.SlotArt:SetAlpha(bare and 0 or state.slotArtAlpha)
         button.SlotBackground:SetAlpha(bare and 0 or state.slotBackgroundAlpha)
     end
+    UI.ShowEdge(state.edge, style == "modern")
     state.style = style
 end
 
@@ -260,7 +267,7 @@ local function ApplySettings(key)
     if not key or key == "style" or key == "rangeTint" or key == "keys"
         or key == "desaturate" or key == "subtleProc" then
         active.range = active.rangeTint or active.keys == "compact"
-        active.proc = active.subtleProc or active.style == "borderless"
+        active.proc = active.subtleProc or FullStyle(active.style)
         active.dynamic = active.range or active.proc or active.desaturate or active.style ~= "native"
         Listen("ACTION_RANGE_CHECK_UPDATE", active.range)
         Listen("ACTION_USABLE_CHANGED", active.desaturate)
@@ -462,8 +469,8 @@ UI.settings.ActionBars = function(category)
             Settings.CreateCheckbox(category, setting, tooltip)
         end
     end
-    Control("style", "Button appearance", "Compact softens the native frame. Borderless fills the button with the icon, highlights and cooldown swipe.",
-        {{"native","Native"},{"compact","Compact"},{"borderless","Borderless"}})
+    Control("style", "Button appearance", "Modern uses square icons with a thin neutral edge. Compact softens native artwork; Borderless removes the edge.",
+        {{"native","Native"},{"modern","Modern"},{"compact","Compact"},{"borderless","Borderless"}})
     Control("keys", "Keybind text", "Compact shortens mouse and numpad bindings. Gamepad glyphs stay native.",
         {{"native","Native"},{"compact","Compact"},{"hidden","Hidden"}})
     Control("keyOpacity", "Keybind opacity", "Opacity of bound keys. Unbound range indicators stay visible.")
