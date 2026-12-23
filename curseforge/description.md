@@ -7,6 +7,6 @@ NativeInterface enhances Blizzard’s existing interface in World of Warcraft: F
 - Compact damage meter headers and backgrounds.
 - Separate, stacked or combined swing timers.
 
-Configure the modules under Settings → AddOns → NativeInterface. Use Blizzard Edit Mode for positioning. Enable Blizzard’s damage meter and swing timer to use those modules.
+Use `/ni options` to choose Native or Modern and customize individual modules under Settings → AddOns → NativeInterface. Use Blizzard Edit Mode for positioning. Enable Blizzard’s damage meter and swing timer to use those modules.
 
 Part of [NativeSuite](https://github.com/buelbuel/NativeSuite).

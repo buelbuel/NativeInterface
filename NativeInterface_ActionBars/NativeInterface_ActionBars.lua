@@ -84,7 +84,7 @@ local function ApplyShape(button, state)
     end
     if active.rangeTint and not state.tint then
         local tint = button:CreateTexture(nil, "ARTWORK", nil, -2)
-        tint:SetColorTexture(0.85, 0.05, 0.05, 0.28)
+        tint:SetColorTexture(unpack(UI.colors.range))
         tint:SetAllPoints(icon)
         if state.masked and not full then tint:AddMaskTexture(mask) end
         tint:Hide()
@@ -138,9 +138,11 @@ local function ApplyHotkey(button, state, editing, opacityOnly)
             local parent = button.TextOverlayContainer
             local label = parent:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
             local _, height = button.HotKey:GetFont()
-            label:SetFontHeight(math.max(8, height - 2))
-            label:SetPoint("TOPLEFT", parent, "TOPLEFT", 2, -2)
-            label:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -2)
+            label:SetFontHeight(math.max(9, height - 2))
+            label:SetShadowOffset(1, -1)
+            label:SetShadowColor(0, 0, 0, 1)
+            label:SetPoint("TOPLEFT", parent, "TOPLEFT", 3, -3)
+            label:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -3, -3)
             label:SetJustifyH("RIGHT")
             label:SetWordWrap(false)
             state.label = label

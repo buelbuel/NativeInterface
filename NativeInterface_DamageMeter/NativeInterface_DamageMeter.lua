@@ -53,7 +53,7 @@ local function FlatPanel(container, header)
     else
         panel:SetAllPoints(container.Background)
     end
-    panel:SetColorTexture(0.045, 0.045, 0.045, 1)
+    panel:SetColorTexture(unpack(UI.colors.surface))
     return panel
 end
 

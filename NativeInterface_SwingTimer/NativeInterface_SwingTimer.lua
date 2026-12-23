@@ -13,8 +13,8 @@ local options = {
         {value="rail", text="Single track"},
     },
     style={
-        {value="resource", text="Native bevel"},
-        {value="slim", text="Compact texture"},
+        {value="resource", text="Native"},
+        {value="slim", text="Modern"},
         {value="marker", text="Thin fill"},
     },
     direction={
@@ -141,7 +141,10 @@ local function CreateLane(frame, short, r, g, b, sample, sampleTime)
     bar:SetMinMaxValues(0,1)
     bar:SetPoint("CENTER", view)
     local track, border = Track(view)
-    local e = {frame=frame, view=view, bar=bar, track=track, border=border,
+    local flat = view:CreateTexture(nil, "BACKGROUND")
+    flat:SetAllPoints()
+    flat:SetColorTexture(unpack(UI.colors.surface))
+    local e = {frame=frame, view=view, flat=flat, bar=bar, track=track, border=border,
         title=Label(bar), time=Label(bar), r=r, g=g, b=b,
         sample=sample, sampleTime=sampleTime}
     e.title:SetText(short)
@@ -197,7 +200,8 @@ end
 
 local function PaintLane(e, p, ownTrack, width, height)
     local view, bar = e.view, e.bar
-    e.track:SetShown(ownTrack and p.style ~= "marker")
+    e.flat:SetShown(p.style == "slim")
+    e.track:SetShown(ownTrack and p.style == "resource")
     e.border:SetShown(ownTrack and p.style == "resource")
     -- All fills and text live inside the lane. No pip/spark is created.
     local insetX = ownTrack and math.min(5, width / 4) or 0
@@ -209,8 +213,8 @@ local function PaintLane(e, p, ownTrack, width, height)
     if e.slim ~= slim then
         e.slim = slim
         if slim then
-            bar:SetStatusBarTexture(e.frame.barTexture)
-            bar:SetStatusBarColor(1,1,1)
+            bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+            bar:SetStatusBarColor(e.r*.84,e.g*.84,e.b*.84)
         else
             bar:SetStatusBarTexture("UI-HUD-CoolDownManager-Bar")
             bar:SetStatusBarColor(e.r,e.g,e.b)
@@ -268,7 +272,7 @@ local function Combined(p, count)
     group:ClearAllPoints()
     group:SetPoint("BOTTOMLEFT", source, "BOTTOMLEFT")
     group:SetSize(width, totalH)
-    group.track:SetShown(not framedStack and p.style ~= "marker")
+    group.track:SetShown(rail and p.style == "resource")
     group.border:SetShown(rail and p.style == "resource")
     local index = 0
     for _, e in ipairs(entries) do
@@ -371,7 +375,7 @@ UI.settings.SwingTimer = function(category)
         end
     end
     Control("layout", "Presentation", "Separate uses each Blizzard timer position. Combined layouts use Main Hand. Move and resize native timers in Edit Mode.")
-    Control("style", "Appearance", "Native bevel frames each stacked bar. Thin fill shows only progress and enabled labels, without a background.")
+    Control("style", "Appearance", "Native frames each stacked bar. Modern uses a flat track with a tinted fill. Thin fill shows only progress and enabled labels, without a background.")
     Control("direction", "Progress", "Countdown text always shows Blizzard's remaining time.")
     Control("spacing", "Lane spacing", "Spacing between lanes in Combined stack.", 0, 12)
     Control("thickness", "Fill height", "Height of the Thin fill style.", 2, 8)

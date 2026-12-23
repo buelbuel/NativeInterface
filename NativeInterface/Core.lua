@@ -1,5 +1,10 @@
 local UI = {modules={}, settings={}, initialized={}, failures={}}
 NativeInterface = UI
+UI.colors = {
+    surface = {.085, .089, .097, 1},
+    border = {.29, .30, .32, 1},
+    range = {.88, .22, .17, .24},
+}
 UI.version = C_AddOns.GetAddOnMetadata("NativeInterface", "Version")
 UI.catalog = {
     {key="Minimap", title="Minimap"},

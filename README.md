@@ -13,7 +13,7 @@ Copy `NativeInterface` and the four `NativeInterface_*` folders into `Interface/
 
 Open Settings → AddOns → NativeInterface with `/ni options`. Use Edit Mode for placement and `/ni` to check module status.
 
-- Choose **Native** for Blizzard artwork or **Modern** for a thin minimap border, flat damage meter, slim swing timers and borderless action buttons with compact keys. Presets affect loaded modules. You can customize each module afterward.
+- Choose **Native** for Blizzard artwork or **Modern** for a thin neutral minimap border, charcoal damage meter, flat weapon-colored swing timers and borderless action buttons with compact keys. Presets affect loaded modules. You can customize each module afterward.
 - Under **Minimap → Keep on minimap**, choose which launchers stay visible when consolidation is on. Uncheck a launcher to allow consolidation again. Buttons hidden by their own addon stay hidden.
 - **Reset settings** restores the current module's defaults. On the main page it resets all loaded modules, including launcher exclusions. Module enablement and Edit Mode positions stay unchanged.
 

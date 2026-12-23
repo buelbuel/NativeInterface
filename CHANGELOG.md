@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.4.0
+
+- Give Modern a thinner minimap edge, charcoal meter and flat weapon tracks. Improve compact key labels and soften the optional range tint.
+- Keep module overrides, native cooldowns and Edit Mode placement. Open settings with `/ni options`.
+
 ## 3.3.2
 
 - Package the current appearance settings, individual minimap exclusions and Swing Timer updates. Use `/ni` to open settings.

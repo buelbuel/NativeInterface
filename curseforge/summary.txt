@@ -1,1 +1,1 @@
-Square minimap, action bars, damage meter and swing timer enhancements for WoW Forever.
+Customize the minimap, action bars, damage meter and swing timers in WoW Forever with Native and Modern presets.

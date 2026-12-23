@@ -100,13 +100,13 @@ local function EnsureBorder()
     border.flat={}
     for _,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
         local line=MinimapBackdrop:CreateTexture(nil,"OVERLAY",nil,2)
-        line:SetColorTexture(.28,.64,.78,1)
+        line:SetColorTexture(unpack(UI.colors.border))
         if edge=="TOP" or edge=="BOTTOM" then
-            line:SetHeight(2)
+            line:SetHeight(1)
             line:SetPoint(edge.."LEFT",Minimap,edge.."LEFT")
             line:SetPoint(edge.."RIGHT",Minimap,edge.."RIGHT")
         else
-            line:SetWidth(2)
+            line:SetWidth(1)
             line:SetPoint("TOP"..edge,Minimap,"TOP"..edge)
             line:SetPoint("BOTTOM"..edge,Minimap,"BOTTOM"..edge)
         end
