@@ -145,7 +145,7 @@ local function CreateLane(frame, short, r, g, b, sample, sampleTime)
     flat:SetAllPoints()
     flat:SetColorTexture(unpack(UI.colors.surface))
     local e = {frame=frame, view=view, flat=flat, bar=bar, track=track, border=border,
-        title=Label(bar), time=Label(bar), r=r, g=g, b=b,
+        edge=UI.Edge(view, flat), title=Label(bar), time=Label(bar), r=r, g=g, b=b,
         sample=sample, sampleTime=sampleTime}
     e.title:SetText(short)
     -- Do not hide the timer itself. OnHide destroys its active swing.
@@ -201,11 +201,12 @@ end
 local function PaintLane(e, p, ownTrack, width, height)
     local view, bar = e.view, e.bar
     e.flat:SetShown(p.style == "slim")
+    UI.ShowEdge(e.edge, p.style == "slim")
     e.track:SetShown(ownTrack and p.style == "resource")
     e.border:SetShown(ownTrack and p.style == "resource")
     -- All fills and text live inside the lane. No pip/spark is created.
-    local insetX = ownTrack and math.min(5, width / 4) or 0
-    local insetY = ownTrack and math.min(4, height / 4) or 0
+    local insetX = p.style == "slim" and UI.Pixel(view) or (ownTrack and math.min(5, width / 4) or 0)
+    local insetY = p.style == "slim" and UI.Pixel(view) or (ownTrack and math.min(4, height / 4) or 0)
     local h = math.max(1, height - 2*insetY)
     if p.style == "marker" then h = math.min(h, p.thickness) end
     bar:SetSize(math.max(1, width - 2*insetX), h)

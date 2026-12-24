@@ -5,15 +5,17 @@ if not db then return end
 -- Cosmetic only: no secure attributes, replacement buttons, state drivers,
 -- binding changes, custom cooldowns or action bar layout.
 local defaults = {
-    style = "native", keys = "native", keyOpacity = 1,
-    hideMacros = false, rangeTint = true, desaturate = true,
-    subtleProc = true, compactCooldown = false,
+    style = "native", keys = "auto", keyOpacity = 1,
+    macroNames = "auto", rangeTint = true, desaturate = true,
+    subtleProc = true, cooldownText = "auto",
 }
 for key, value in pairs(defaults) do
     if type(db[key]) ~= type(value) then db[key] = value end
 end
 if db.style ~= "native" and db.style ~= "compact" and db.style ~= "borderless" and db.style ~= "modern" then db.style = defaults.style end
-if db.keys ~= "native" and db.keys ~= "compact" and db.keys ~= "hidden" then db.keys = defaults.keys end
+if db.keys ~= "auto" and db.keys ~= "native" and db.keys ~= "compact" and db.keys ~= "hidden" then db.keys = defaults.keys end
+if db.macroNames ~= "auto" and db.macroNames ~= "show" and db.macroNames ~= "hide" then db.macroNames = defaults.macroNames end
+if db.cooldownText ~= "auto" and db.cooldownText ~= "native" and db.cooldownText ~= "compact" then db.cooldownText = defaults.cooldownText end
 db.keyOpacity = math.max(0, math.min(1, db.keyOpacity))
 
 local buttons, pendingAlerts = {}, {}
@@ -118,10 +120,19 @@ local function ApplyArt(button, state)
 end
 
 local function ShortKey(key)
-    local short = key:gsub("BUTTON(%d+)$","M%1"):gsub("NUMPAD(%d+)$","N%1")
-        :gsub("MOUSEWHEELUP$","MW+"):gsub("MOUSEWHEELDOWN$","MW-")
-    if short == key then return GetBindingText(key, 1) end
-    return (short:gsub("CTRL%-","C"):gsub("SHIFT%-","S"):gsub("ALT%-","A"))
+    local prefix, base = "", key
+    while true do
+        local modifier, rest = base:match("^([A-Z]+)%-(.+)$")
+        local mark = modifier == "CTRL" and "C" or modifier == "SHIFT" and "S" or modifier == "ALT" and "A"
+        if not mark then break end
+        prefix, base = prefix..mark, rest
+    end
+    local aliases = {MOUSEWHEELUP="MW+", MOUSEWHEELDOWN="MW-", SPACE="Sp", BACKSPACE="Bk",
+        DELETE="Del", INSERT="Ins", PAGEUP="PgU", PAGEDOWN="PgD", HOME="Hm", END="End"}
+    local short = aliases[base] or base:match("^BUTTON(%d+)$") and ("M"..base:match("^BUTTON(%d+)$"))
+        or base:match("^NUMPAD(%d+)$") and ("N"..base:match("^NUMPAD(%d+)$"))
+        or GetBindingText(base, 1)
+    return prefix..short
 end
 
 -- Blizzard reads HotKey:GetText() during Update and range checks. Keep
@@ -145,11 +156,11 @@ local function ApplyHotkey(button, state, editing, opacityOnly)
             local parent = button.TextOverlayContainer
             local label = parent:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
             local _, height = button.HotKey:GetFont()
-            label:SetFontHeight(math.max(9, height - 2))
+            label:SetFontHeight(math.min(11, math.max(9, height - 3)))
             label:SetShadowOffset(1, -1)
             label:SetShadowColor(0, 0, 0, 1)
-            label:SetPoint("TOPLEFT", parent, "TOPLEFT", 3, -3)
-            label:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -3, -3)
+            label:SetPoint("TOPLEFT", button.icon, "TOPLEFT", 2, -2)
+            label:SetPoint("TOPRIGHT", button.icon, "TOPRIGHT", -2, -2)
             label:SetJustifyH("RIGHT")
             label:SetWordWrap(false)
             state.label = label
@@ -158,7 +169,7 @@ local function ApplyHotkey(button, state, editing, opacityOnly)
             state.label:SetText(ShortKey(key))
             state.key = key
         end
-        local opacity = active.keyOpacity * state.keyAlpha
+        local opacity = active.keyOpacity * state.keyAlpha * (active.style == "modern" and .9 or 1)
         if state.opacity ~= opacity then
             state.label:SetAlpha(opacity)
             state.opacity = opacity
@@ -180,9 +191,14 @@ local function ApplyRange(button, state, outOfRange)
     if state.compact then
         -- Sample after Blizzard has colored the binding, even with tint off.
         local r, g, b = button.HotKey:GetVertexColor()
-        if not hasanysecretvalues(r, g, b) and r and (r ~= state.r or g ~= state.g or b ~= state.b) then
-            state.label:SetVertexColor(r, g, b)
-            state.r, state.g, state.b = r, g, b
+        if not hasanysecretvalues(r, g, b) and r then
+            if active.style == "modern" and math.abs(r-g) < .06 and math.abs(g-b) < .06 and r > .4 then
+                r,g,b = unpack(UI.colors.muted)
+            end
+            if r ~= state.r or g ~= state.g or b ~= state.b then
+                state.label:SetVertexColor(r, g, b)
+                state.r, state.g, state.b = r, g, b
+            end
         end
     end
     if not state.tint or (not active.rangeTint and not state.outOfRange) then return end
@@ -264,6 +280,10 @@ local function ApplySettings(key)
     else
         for option in pairs(defaults) do active[option] = db[option] end
     end
+    local modern = active.style == "modern"
+    active.keys = db.keys == "auto" and (modern and "compact" or "native") or db.keys
+    active.hideMacros = db.macroNames == "hide" or (db.macroNames == "auto" and modern)
+    active.compactCooldown = db.cooldownText == "compact" or (db.cooldownText == "auto" and modern)
     if not key or key == "style" or key == "rangeTint" or key == "keys"
         or key == "desaturate" or key == "subtleProc" then
         active.range = active.rangeTint or active.keys == "compact"
@@ -275,7 +295,7 @@ local function ApplySettings(key)
         Listen("SPELL_UPDATE_ICON", active.desaturate or active.proc)
         Listen("PLAYER_ENTERING_WORLD", active.dynamic)
     end
-    if not key or key == "keys" or key == "keyOpacity" then
+    if not key or key == "style" or key == "keys" or key == "keyOpacity" then
         local custom = active.keys ~= "native" or active.keyOpacity ~= 1
         Listen("UPDATE_BINDINGS", custom)
         Listen("GAME_PAD_ACTIVE_CHANGED", custom)
@@ -285,15 +305,15 @@ local function ApplySettings(key)
             ApplyShape(button, state)
             ApplyArt(button, state)
         end
-        if not key or key == "keys" or key == "keyOpacity" then
+        if not key or key == "style" or key == "keys" or key == "keyOpacity" then
             ApplyHotkey(button, state, editing, key == "keyOpacity")
         end
-        if not key or key == "keys" or key == "rangeTint" then ApplyRange(button, state) end
-        if (not key or key == "hideMacros") and active.hideMacros ~= state.hiddenName then
+        if not key or key == "style" or key == "keys" or key == "rangeTint" then ApplyRange(button, state) end
+        if (not key or key == "style" or key == "macroNames") and active.hideMacros ~= state.hiddenName then
             button.Name:SetAlpha(active.hideMacros and 0 or state.nameAlpha)
             state.hiddenName = active.hideMacros
         end
-        if (not key or key == "compactCooldown") and (active.compactCooldown or state.cdSize) then
+        if (not key or key == "style" or key == "cooldownText") and (active.compactCooldown or state.cdSize) then
             local text = button.cooldown:GetCountdownFontString()
             if active.compactCooldown and not state.cdSize then
                 local _, height = text:GetFont()
@@ -469,16 +489,18 @@ UI.settings.ActionBars = function(category)
             Settings.CreateCheckbox(category, setting, tooltip)
         end
     end
-    Control("style", "Button appearance", "Modern uses square icons with a thin neutral edge. Compact softens native artwork; Borderless removes the edge.",
+    Control("style", "Button appearance", "Modern uses square icons, a dark pixel edge and style-aware text defaults. Compact softens native artwork; Borderless removes the edge.",
         {{"native","Native"},{"modern","Modern"},{"compact","Compact"},{"borderless","Borderless"}})
-    Control("keys", "Keybind text", "Compact shortens mouse and numpad bindings. Gamepad glyphs stay native.",
-        {{"native","Native"},{"compact","Compact"},{"hidden","Hidden"}})
+    Control("keys", "Keybind text", "Automatic uses compact labels in Modern and Blizzard labels otherwise. Gamepad glyphs stay native.",
+        {{"auto","Automatic"},{"native","Native"},{"compact","Compact"},{"hidden","Hidden"}})
     Control("keyOpacity", "Keybind opacity", "Opacity of bound keys. Unbound range indicators stay visible.")
-    Control("hideMacros", "Hide macro names", "Hide action names while keeping item counts and charges visible.")
+    Control("macroNames", "Macro names", "Automatic hides action names in Modern while keeping item counts and charges visible.",
+        {{"auto","Automatic"},{"show","Show"},{"hide","Hide"}})
     Control("rangeTint", "Out-of-range tint", "Add a subtle red overlay when Blizzard reports an action out of range.")
     Control("desaturate", "Desaturate unusable actions", "Keep native mana tint and level-link lock indicators.")
     Control("subtleProc", "Subtle proc glow", "Dim standard spell activation alerts without changing their animations.")
-    Control("compactCooldown", "Compact cooldown text", "Use smaller text when Blizzard shows cooldown numbers.")
+    Control("cooldownText", "Cooldown text", "Automatic uses smaller native countdown numbers in Modern.",
+        {{"auto","Automatic"},{"native","Native"},{"compact","Compact"}})
 end
 
 loader:RegisterEvent("PLAYER_LOGIN")

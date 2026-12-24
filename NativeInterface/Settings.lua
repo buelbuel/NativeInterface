@@ -10,7 +10,7 @@ local modern = {
     Minimap = {appearance="modern"},
     DamageMeter = {header="modern", background="flat"},
     SwingTimer = {style="slim"},
-    ActionBars = {style="modern", keys="compact"},
+    ActionBars = {style="modern", keys="auto", macroNames="auto", cooldownText="auto", keyOpacity=1},
 }
 function UI.Option(module, key, category, variable, kind, title, default, get, set)
     local setting=Settings.RegisterProxySetting(category,variable,kind,title,default,get,set)
@@ -40,7 +40,7 @@ local function Appearance(layout, module)
     end
     if presets then
         Button("Native appearance","Native","native","Restore Blizzard artwork for "..(module and "this module." or "loaded modules."))
-        Button("Modern appearance","Modern","modern",module and "Apply the Modern style to this module." or "Use charcoal meters, slim timers and thin-edged action icons.")
+        Button("Modern appearance","Modern","modern",module and "Apply the Modern style to this module." or "Use the shared charcoal palette, flat timers and clean action icons.")
     end
     Button("Reset settings","Reset",nil,"Restore defaults for this page. On the main page this resets all loaded modules. Keeps enablement and Edit Mode positions.")
 end

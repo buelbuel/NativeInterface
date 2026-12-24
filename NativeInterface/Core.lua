@@ -1,10 +1,15 @@
 local UI = {modules={}, settings={}, initialized={}, failures={}}
 NativeInterface = UI
 UI.colors = {
-    surface = {.085, .089, .097, 1},
-    border = {.29, .30, .32, 1},
-    header = {.105, .11, .12, 1},
-    text = {.86, .87, .88, 1},
+    surface = {22/255, 23/255, 25/255, 1},
+    border = {8/255, 9/255, 11/255, 1},
+    header = {32/255, 34/255, 38/255, 1},
+    control = {38/255, 40/255, 45/255, 1},
+    input = {16/255, 17/255, 20/255, 1},
+    text = {230/255, 232/255, 235/255, 1},
+    muted = {169/255, 173/255, 179/255, 1},
+    accent = {212/255, 184/255, 120/255, 1},
+    focus = {166/255, 217/255, 217/255, 1},
     range = {.88, .22, .17, .24},
 }
 UI.version = C_AddOns.GetAddOnMetadata("NativeInterface", "Version")
@@ -58,7 +63,17 @@ function UI.Smooth(tex)
     return tex
 end
 
--- Static one-unit edge, attached to a visual region rather than a new frame.
+-- A physical pixel at the current effective scale, with a safe UI-unit fallback.
+function UI.Pixel(owner)
+    local scale = owner:GetEffectiveScale()
+    if PixelUtil and PixelUtil.GetPixelToUIUnitFactor and not issecretvalue(scale) and scale and scale > 0 then
+        local factor = PixelUtil.GetPixelToUIUnitFactor()
+        if not issecretvalue(factor) and factor and factor > 0 then return factor / scale end
+    end
+    return 1
+end
+
+-- Static edge, attached to a visual region rather than a new frame.
 function UI.Edge(owner, anchor)
     local edges = {}
     local function Strip(p1, p2, horizontal)
@@ -66,7 +81,8 @@ function UI.Edge(owner, anchor)
         tex:SetColorTexture(unpack(UI.colors.border))
         tex:SetPoint(p1, anchor, p1)
         tex:SetPoint(p2, anchor, p2)
-        if horizontal then tex:SetHeight(1) else tex:SetWidth(1) end
+        local pixel = UI.Pixel(owner)
+        if horizontal then tex:SetHeight(pixel) else tex:SetWidth(pixel) end
         tex:Hide()
         edges[#edges+1] = tex
     end
