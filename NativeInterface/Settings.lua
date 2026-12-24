@@ -10,7 +10,7 @@ local modern = {
     Minimap = {appearance="modern"},
     DamageMeter = {header="modern", background="flat"},
     SwingTimer = {style="slim"},
-    ActionBars = {style="modern", keys="auto", macroNames="auto", cooldownText="auto", keyOpacity=1},
+    ActionBars = {style="modern", keyText="auto", macroNames="auto", cooldownText="auto", keyOpacity=1},
 }
 function UI.Option(module, key, category, variable, kind, title, default, get, set)
     local setting=Settings.RegisterProxySetting(category,variable,kind,title,default,get,set)

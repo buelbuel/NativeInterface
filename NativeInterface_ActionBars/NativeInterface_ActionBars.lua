@@ -5,7 +5,7 @@ if not db then return end
 -- Cosmetic only: no secure attributes, replacement buttons, state drivers,
 -- binding changes, custom cooldowns or action bar layout.
 local defaults = {
-    style = "native", keys = "auto", keyOpacity = 1,
+    style = "native", keyText = "auto", keyOpacity = 1,
     macroNames = "auto", rangeTint = true, desaturate = true,
     subtleProc = true, cooldownText = "auto",
 }
@@ -13,7 +13,7 @@ for key, value in pairs(defaults) do
     if type(db[key]) ~= type(value) then db[key] = value end
 end
 if db.style ~= "native" and db.style ~= "compact" and db.style ~= "borderless" and db.style ~= "modern" then db.style = defaults.style end
-if db.keys ~= "auto" and db.keys ~= "native" and db.keys ~= "compact" and db.keys ~= "hidden" then db.keys = defaults.keys end
+if db.keyText ~= "auto" and db.keyText ~= "native" and db.keyText ~= "compact" and db.keyText ~= "hidden" then db.keyText = defaults.keyText end
 if db.macroNames ~= "auto" and db.macroNames ~= "show" and db.macroNames ~= "hide" then db.macroNames = defaults.macroNames end
 if db.cooldownText ~= "auto" and db.cooldownText ~= "native" and db.cooldownText ~= "compact" then db.cooldownText = defaults.cooldownText end
 db.keyOpacity = math.max(0, math.min(1, db.keyOpacity))
@@ -196,7 +196,7 @@ local function ApplyRange(button, state, outOfRange)
                 r,g,b = unpack(UI.colors.muted)
             end
             if r ~= state.r or g ~= state.g or b ~= state.b then
-                state.label:SetVertexColor(r, g, b)
+                state.label:SetTextColor(r, g, b)
                 state.r, state.g, state.b = r, g, b
             end
         end
@@ -281,10 +281,10 @@ local function ApplySettings(key)
         for option in pairs(defaults) do active[option] = db[option] end
     end
     local modern = active.style == "modern"
-    active.keys = db.keys == "auto" and (modern and "compact" or "native") or db.keys
+    active.keys = db.keyText == "auto" and (modern and "compact" or "native") or db.keyText
     active.hideMacros = db.macroNames == "hide" or (db.macroNames == "auto" and modern)
     active.compactCooldown = db.cooldownText == "compact" or (db.cooldownText == "auto" and modern)
-    if not key or key == "style" or key == "rangeTint" or key == "keys"
+    if not key or key == "style" or key == "rangeTint" or key == "keyText"
         or key == "desaturate" or key == "subtleProc" then
         active.range = active.rangeTint or active.keys == "compact"
         active.proc = active.subtleProc or FullStyle(active.style)
@@ -295,7 +295,7 @@ local function ApplySettings(key)
         Listen("SPELL_UPDATE_ICON", active.desaturate or active.proc)
         Listen("PLAYER_ENTERING_WORLD", active.dynamic)
     end
-    if not key or key == "style" or key == "keys" or key == "keyOpacity" then
+    if not key or key == "style" or key == "keyText" or key == "keyOpacity" then
         local custom = active.keys ~= "native" or active.keyOpacity ~= 1
         Listen("UPDATE_BINDINGS", custom)
         Listen("GAME_PAD_ACTIVE_CHANGED", custom)
@@ -305,10 +305,10 @@ local function ApplySettings(key)
             ApplyShape(button, state)
             ApplyArt(button, state)
         end
-        if not key or key == "style" or key == "keys" or key == "keyOpacity" then
+        if not key or key == "style" or key == "keyText" or key == "keyOpacity" then
             ApplyHotkey(button, state, editing, key == "keyOpacity")
         end
-        if not key or key == "style" or key == "keys" or key == "rangeTint" then ApplyRange(button, state) end
+        if not key or key == "style" or key == "keyText" or key == "rangeTint" then ApplyRange(button, state) end
         if (not key or key == "style" or key == "macroNames") and active.hideMacros ~= state.hiddenName then
             button.Name:SetAlpha(active.hideMacros and 0 or state.nameAlpha)
             state.hiddenName = active.hideMacros
@@ -369,7 +369,7 @@ local function Refresh()
                 end
             end
         end
-        RequestApply("keys")
+        RequestApply("keyText")
     end
     if procs and not globalUpdate and active.proc then
         for button in pairs(ActionButtonSpellAlertManager.activeAlerts) do
@@ -491,7 +491,7 @@ UI.settings.ActionBars = function(category)
     end
     Control("style", "Button appearance", "Modern uses square icons, a dark pixel edge and style-aware text defaults. Compact softens native artwork; Borderless removes the edge.",
         {{"native","Native"},{"modern","Modern"},{"compact","Compact"},{"borderless","Borderless"}})
-    Control("keys", "Keybind text", "Automatic uses compact labels in Modern and Blizzard labels otherwise. Gamepad glyphs stay native.",
+    Control("keyText", "Keybind text", "Automatic uses compact labels in Modern and Blizzard labels otherwise. Gamepad glyphs stay native.",
         {{"auto","Automatic"},{"native","Native"},{"compact","Compact"},{"hidden","Hidden"}})
     Control("keyOpacity", "Keybind opacity", "Opacity of bound keys. Unbound range indicators stay visible.")
     Control("macroNames", "Macro names", "Automatic hides action names in Modern while keeping item counts and charges visible.",
