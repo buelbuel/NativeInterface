@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.7.0-alpha.3 (development)
+
+- Parchment persisted around Ambermill in alpha.2. Move only the terrain frame above Forever's exploration artwork and remove all changes to the native exploration frame. Keep the underlying map available while tiles load.
+- Add an on-demand `/ni terrain` readout for the tile under the cursor. Check both reported areas and verify pins in the client. Addons placing markers below the exploration artwork may have their markers obscured at close zoom.
+
 ## 3.7.0-alpha.2 (development)
 
 - Prevent duplicate explored-area artwork from covering high-resolution terrain in outdoor zones. Temporarily suppress the extra geography layer only once a visible terrain tile begins drawing. Restore it when zooming out, disabling terrain, closing the map or suspending navigation.

@@ -97,6 +97,7 @@ end
 
 SLASH_NATIVEINTERFACE1 = "/ni"
 SlashCmdList.NATIVEINTERFACE = function(msg)
+    if msg=="terrain" and UI.ReportTerrain then return UI.ReportTerrain() end
     if msg=="options" and UI.category then
         Settings.OpenToCategory(UI.category:GetID())
         return

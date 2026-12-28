@@ -2,7 +2,7 @@
 
 **Enhance Blizzard's interface without replacing it.**
 
-Development build `3.7.0-alpha.2` for World of Warcraft: Forever. Each module has its own controls. No other NativeSuite product is required.
+Development build `3.7.0-alpha.3` for World of Warcraft: Forever. Each module has its own controls. No other NativeSuite product is required.
 
 ## Installation
 
@@ -19,7 +19,9 @@ With the client closed, move older NativeInterface folders outside `Interface/Ad
 
 **Action Bars is deferred.** The previous implementation edited button internals. A backdrop alone does little for key readability or feedback. This build leaves the bars entirely to Blizzard. The earlier blocked `UseAction()` on MultiBar5Button1 appears to have stopped in owner testing. Its cause is still unknown.
 
-**World Map terrain check.** With Continuous Zoom and High-Resolution Terrain enabled, zoom into Wetlands near Angerfang Encampment (49.9, 44.0). Pan across the road and check for patches of enlarged parchment. Toggle terrain off and on, then zoom out and reopen the map. Check that the normal artwork returns and that markers and tooltips still work.
+**World Map terrain check.** Enable Continuous Zoom and High-Resolution Terrain. Zoom into Ambermill in Silverpine Forest and Angerfang Encampment in Wetlands. Pan across the parchment edges and check resource markers, quest pins and tooltips. Turn terrain off and on, then zoom out and reopen the map. The original artwork should remain available wherever terrain is absent.
+
+If a patch persists, point at it outside combat and type `/ni terrain` with the map open. Repeat over nearby detail at the same zoom. The readout shows the selected map, coordinates, terrain file, loading state and frame level. A loaded tile with alpha 1.00 is fully opaque in the addon and can still be covered by another layer.
 
 **World Map** is based on the recovered 3.5.8 sources and the [OpenMap license](NativeInterface_WorldMap/OpenMap-LICENSE.txt). A later 3.6.1 copy has not been located. Navigation uses Blizzard's canvas. Providers retain their own pins and tooltips. Polestar compatibility and a reported `SetPassThroughButtons()` failure still need live checks. Wheel zoom can pause in combat. To return to native navigation, turn off Continuous Zoom and reload.
 

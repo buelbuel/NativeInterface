@@ -1,13 +1,14 @@
 local _, module = ...
 local min,max,ceil = math.min,math.max,math.ceil
 local active, layers = {}, {}
-local world, height, now, waiting, terrainVisible
+local world, height, now, waiting
 local WIDTH = 4096
 local generation = 0
 
--- Stay below default-level markers, including third-party pins.
-local draws = {"BACKGROUND","BACKGROUND","BORDER","ARTWORK","OVERLAY","OVERLAY"}
-local sublevels = {-5,-4,nil,nil,-2,-1}
+-- Terrain sits just above exploration and at the back of the next level.
+-- Keep every other piece of scenery down on the canvas.
+local draws = {"BACKGROUND","BACKGROUND","BORDER","ARTWORK","OVERLAY","BACKGROUND"}
+local sublevels = {-5,-4,nil,nil,-2,-8}
 local function Layout(view)
     local canvas = WorldMapFrame:GetCanvas()
     if not world then
@@ -25,7 +26,7 @@ local function Layout(view)
     local level = canvas:GetFrameLevel()
     if view.artSheet~=s or view.cw~=cw or view.ch~=ch or world:GetFrameLevel()~=level then
         world:SetFrameLevel(level)
-        for _,layer in ipairs(layers) do layer.frame:SetFrameLevel(level) end
+        for i=1,5 do layers[i].frame:SetFrameLevel(level) end
         height = WIDTH*s.w*ch/(s.h*cw)
         world:SetSize(WIDTH,height)
         world:SetScale(cw/(WIDTH*s.w))
@@ -33,6 +34,11 @@ local function Layout(view)
         world:SetPoint("TOPLEFT",canvas,"TOPLEFT",-s.x*WIDTH,s.y*height)
         view.artSheet,view.cw,view.ch = s,cw,ch
     end
+    -- Read Forever's ordering without modifying the manager or any pin.
+    local levels = WorldMapFrame:GetPinFrameLevelsManager()
+    local terrainLevel = levels:GetValidFrameLevel("PIN_FRAME_LEVEL_MAP_EXPLORATION") + 1
+    local terrain = layers[6].frame
+    if terrain:GetFrameLevel()~=terrainLevel then terrain:SetFrameLevel(terrainLevel) end
 end
 
 local function Place(region,x,y,w,h)
@@ -128,34 +134,6 @@ local function Release(key,entry)
     active[key] = nil
 end
 
--- Forever paints explored parchment a second time above the canvas. Our
--- zone tiles already include that art beneath terrain. Raising the terrain
--- frame instead would also cover markers at the default pin level.
-local exploration, drawLayer
-local function CoverExploration(covered)
-    if not covered then
-        if not exploration then return end
-        if not exploration:IsForbidden() and not exploration:IsProtected() then
-            exploration:EnableDrawLayer(drawLayer)
-        end
-        exploration, drawLayer = nil, nil
-        return
-    end
-    if exploration or InCombatLockdown() then return end
-    -- This template is the permanent geography frame. Leave marker pools,
-    -- mouse handling and any layer already disabled by another owner alone.
-    for art in WorldMapFrame:EnumeratePinsByTemplate("MapExplorationPinTemplate") do
-        if art:IsForbidden() or art:IsProtected() then return end
-        local layer = art.dataProvider:GetDrawLayer()
-        local enabled = art:IsDrawLayerEnabled(layer)
-        if not issecretvalue(enabled) and enabled then
-            art:DisableDrawLayer(layer)
-            exploration, drawLayer = art, layer
-        end
-        return
-    end
-end
-
 local function Draw(view,file,level,x,y,w,h,alpha,tile,sheet)
     local key = tile or file
     local entry = active[key]
@@ -199,18 +177,11 @@ local function Draw(view,file,level,x,y,w,h,alpha,tile,sheet)
     end
     local blend = level==1 and 1 or min(1,(now-entry.ready)/.10)
     if blend<1 then waiting = true end
-    local opacity = alpha*blend
-    tex:SetAlpha(opacity)
-    -- Prefetch includes one ring of offscreen tiles and starts at zero alpha.
-    if level==6 and opacity>0 and x<view.right and x+w>view.left
-        and y<view.bottom and y+h>view.top then
-        terrainVisible = true
-    end
+    tex:SetAlpha(alpha*blend)
 end
 
 function module.ClearArt(view)
     if world then world:Hide() end
-    CoverExploration(false)
     view.artSheet=nil
     for key,entry in pairs(active) do Release(key,entry) end
     for _,s in ipairs(module.ordered) do
@@ -221,7 +192,6 @@ end
 function module.Paint(view,terrain)
     Layout(view)
     generation,now,waiting = generation+1,GetTime(),false
-    terrainVisible = false
     view.retry = nil
     local pad = .14/view.zoom
     for _,s in ipairs(module.ordered) do
@@ -251,9 +221,41 @@ function module.Paint(view,terrain)
             module.DrawTerrain(view,grid,Draw)
         end
     end
-    CoverExploration(terrainVisible and view.sheet.kind==3)
     for key,entry in pairs(active) do
         if entry.generation~=generation then Release(key,entry) end
     end
     return waiting
+end
+
+-- Read the same grid and texture binding used by Draw, only on /ni terrain.
+function NativeInterface.ReportTerrain()
+    if InCombatLockdown() or not world or not world:IsVisible() or not WorldMapFrame.ScrollContainer:IsMouseOver() then
+        print("NativeInterface | Outside combat, point at the zoomed map and run /ni terrain.")
+        return
+    end
+    local id = WorldMapFrame:GetMapID()
+    local x,y = WorldMapFrame:GetNormalizedCursorPosition()
+    if hasanysecretvalues(id,x,y) or not x or not y or not module.sheets[id] then return end
+    local s = module.sheets[id]
+    local u,v = s.x+x*s.w,s.y+y*s.h
+    local location = ("NativeInterface %s | map %d (%.1f, %.1f)"):format(NativeInterface.version,id,x*100,y*100)
+    for _,grid in ipairs(module.grids) do
+        local col,row = math.floor((u-grid.x)/grid.w),math.floor((v-grid.y)/grid.h)
+        if col>=0 and col<64 and row>=0 and row<64 then
+            local file = grid.files[col*64+row]
+            if file then
+                local entry = active[file]
+                local state = C_UIFileAsset.IsKnownFile(file) and "inactive" or "unknown file"
+                if entry then
+                    local tex = entry.texture
+                    local alpha = tex:GetAlpha()
+                    state = tex:IsObjectLoaded() and "loaded" or "loading"
+                    if not issecretvalue(alpha) then state = state..(", alpha %.2f"):format(alpha) end
+                end
+                print(location, "tile", col, row, "file", file, state, "level", layers[6].frame:GetFrameLevel())
+                return
+            end
+        end
+    end
+    print(location, "no terrain tile in the grid")
 end
