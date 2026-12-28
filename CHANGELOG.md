@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.0.0-alpha.1 (development)
+
+- Register under NativeSuite and support Native, Minimal and Modern with or without NativeSkin.
+- Replace preset buttons and per-module style selectors with one theme. Keep text overrides, timer behavior, header visibility and Edit Mode placement independent. Meter rows stay native.
+
 ## 3.4.2
 
 - Remove damage-meter row styling hooks, ScrollBox initialization callbacks and row click overrides to avoid the restricted `specIconID` taint path reported in 3.4.1.
