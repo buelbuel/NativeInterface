@@ -2,7 +2,7 @@
 ## Title: Action Bars
 ## Notes: Optional background behind Blizzard action bars.
 ## Author: masHugac
-## Version: 4.0.0-alpha.2
+## Version: 4.0.0-alpha.3
 ## IconTexture: Interface\TUTORIALFRAME\UI-TutorialFrame-Spell01
 ## Group: NativeInterface
 ## Dependencies: NativeInterface

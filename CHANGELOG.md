@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.0.0-alpha.3 (development)
+
+- Use a static appearance label and default during Settings registration while investigating blocked action bar clicks. Show NativeSkin status in the dropdown and skip managed appearance on reset.
+
 ## 4.0.0-alpha.2 (development)
 
 - Restore World Map from the supplied 3.5.8 module with its terrain data and masks. Continuous Zoom is opt-in. Exclude unused pin overrides and duplicate marker experiments.

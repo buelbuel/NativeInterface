@@ -2,7 +2,7 @@
 ## Title: NativeInterface
 ## Notes: Shared settings and module management for NativeInterface.
 ## Author: masHugac
-## Version: 4.0.0-alpha.2
+## Version: 4.0.0-alpha.3
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 ## Group: NativeInterface
 ## SavedVariables: NativeInterfaceDB

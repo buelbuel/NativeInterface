@@ -16,7 +16,7 @@ local function Reset(layout, module)
     Header(layout,"Reset")
     layout:AddInitializer(CreateSettingsButtonInitializer("Reset settings", "Reset", function()
         if InCombatLockdown() then print("NativeInterface | Reset after combat.");return end
-        if not module then appearance:SetValueToDefault() end
+        if not module and not UI.managedTheme then appearance:SetValueToDefault() end
         for name, controls in pairs(options) do
             if not module or name==module then
                 for _, setting in pairs(controls) do setting:SetValueToDefault() end
