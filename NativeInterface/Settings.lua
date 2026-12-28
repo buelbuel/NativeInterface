@@ -1,17 +1,10 @@
-local UI = NativeInterface
+local _, UI = ...
 local function Header(layout, title)
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(title))
 end
 
--- Apply presets through the same proxies as manual edits. Keep module
--- enablement, placement and unrelated customizations independent.
 local options = {}
-local modern = {
-    Minimap = {appearance="modern"},
-    DamageMeter = {header="modern", background="flat"},
-    SwingTimer = {style="slim"},
-    ActionBars = {style="modern", keyText="auto", macroNames="auto", cooldownText="auto", keyOpacity=1},
-}
+local appearance
 function UI.Option(module, key, category, variable, kind, title, default, get, set)
     local setting=Settings.RegisterProxySetting(category,variable,kind,title,default,get,set)
     options[module]=options[module] or {}
@@ -19,30 +12,18 @@ function UI.Option(module, key, category, variable, kind, title, default, get, s
     return setting
 end
 
-local function Apply(module, preset)
-    if InCombatLockdown() then print("NativeInterface | Change presets after combat.");return end
-    for name,controls in pairs(options) do
-        if not module or name==module then
-            for key,setting in pairs(controls) do
-                local value=modern[name][key]
-                if preset=="modern" and value~=nil then setting:SetValue(value)
-                elseif not preset or value~=nil then setting:SetValueToDefault() end
+local function Reset(layout, module)
+    Header(layout,"Reset")
+    layout:AddInitializer(CreateSettingsButtonInitializer("Reset settings", "Reset", function()
+        if InCombatLockdown() then print("NativeInterface | Reset after combat.");return end
+        if not module then appearance:SetValueToDefault() end
+        for name, controls in pairs(options) do
+            if not module or name==module then
+                for _, setting in pairs(controls) do setting:SetValueToDefault() end
+                if name=="Minimap" then UI.ClearExclusions() end
             end
-            if not preset and name=="Minimap" then UI.ClearExclusions() end
         end
-    end
-end
-local function Appearance(layout, module)
-    local presets = not module or module=="ActionBars" or module=="DamageMeter"
-    Header(layout,presets and "Appearance" or "Reset")
-    local function Button(title,text,preset,tip)
-        layout:AddInitializer(CreateSettingsButtonInitializer(title,text,function() Apply(module,preset) end,tip,false))
-    end
-    if presets then
-        Button("Native appearance","Native","native","Restore Blizzard artwork for "..(module and "this module." or "loaded modules."))
-        Button("Modern appearance","Modern","modern",module and "Apply the Modern style to this module." or "Use the shared charcoal palette, flat timers and clean action icons.")
-    end
-    Button("Reset settings","Reset",nil,"Restore defaults for this page. On the main page this resets all loaded modules. Keeps enablement and Edit Mode positions.")
+    end, "Restore defaults for this page. The main page resets all loaded modules. Keeps enablement and Edit Mode positions.", false))
 end
 
 local function Reload(layout)
@@ -79,15 +60,12 @@ local function Module(root, overview, category, layout, module, guid)
         Header(layout, "Enable in NativeInterface and reload.")
     else
         UI.settings[key](category,layout)
-        Appearance(layout,key)
+        Reset(layout,key)
     end
 end
 
-local loader = CreateFrame("Frame")
-loader:RegisterEvent("PLAYER_LOGIN")
-loader:SetScript("OnEvent", function(self)
-    self:UnregisterEvent("PLAYER_LOGIN")
-    local root, layout = Settings.RegisterVerticalLayoutCategory("NativeInterface")
+local function Build(root, layout)
+    appearance = UI.RegisterAppearance(root, NativeInterfaceDB)
     Header(layout, "NativeInterface "..UI.version.."   •   Current session")
     Header(layout, "Reload after enabling or disabling modules.")
     Header(layout, "Use Edit Mode to move and resize frames.")
@@ -101,7 +79,12 @@ loader:SetScript("OnEvent", function(self)
         end
     end
     Reload(layout)
-    Appearance(layout)
-    Settings.RegisterAddOnCategory(root)
-    UI.category = root
+    Reset(layout)
+end
+
+local loader = CreateFrame("Frame")
+loader:RegisterEvent("PLAYER_LOGIN")
+loader:SetScript("OnEvent", function(self)
+    self:UnregisterEvent("PLAYER_LOGIN")
+    UI.category = UI.RegisterSuitePage(Build)
 end)

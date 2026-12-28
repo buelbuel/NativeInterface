@@ -1,4 +1,14 @@
-local UI = {modules={}, settings={}, initialized={}, failures={}}
+local _, UI = ...
+UI.modules, UI.settings, UI.initialized, UI.failures = {}, {}, {}, {}
+UI.renderers = {}
+UI.theme = "native"
+function UI.ApplyAppearance(theme)
+    for key, render in pairs(UI.renderers) do
+        if UI.initialized[key] then
+            UI.Try(key, "appearance", function() render(theme) end)
+        end
+    end
+end
 NativeInterface = UI
 UI.colors = {
     surface = {22/255, 23/255, 25/255, 1},

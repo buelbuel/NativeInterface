@@ -5,14 +5,13 @@ if not db then return end
 -- Cosmetic only: no secure attributes, replacement buttons, state drivers,
 -- binding changes, custom cooldowns or action bar layout.
 local defaults = {
-    style = "native", keyText = "auto", keyOpacity = 1,
+    keyText = "auto", keyOpacity = 1,
     macroNames = "auto", rangeTint = true, desaturate = true,
     subtleProc = true, cooldownText = "auto",
 }
 for key, value in pairs(defaults) do
     if type(db[key]) ~= type(value) then db[key] = value end
 end
-if db.style ~= "native" and db.style ~= "compact" and db.style ~= "borderless" and db.style ~= "modern" then db.style = defaults.style end
 if db.keyText ~= "auto" and db.keyText ~= "native" and db.keyText ~= "compact" and db.keyText ~= "hidden" then db.keyText = defaults.keyText end
 if db.macroNames ~= "auto" and db.macroNames ~= "show" and db.macroNames ~= "hide" then db.macroNames = defaults.macroNames end
 if db.cooldownText ~= "auto" and db.cooldownText ~= "native" and db.cooldownText ~= "compact" then db.cooldownText = defaults.cooldownText end
@@ -63,7 +62,7 @@ end
 -- Only called outside combat. Keep the icon, button and container anchored
 -- exactly as Blizzard placed them.
 local function FullStyle(style)
-    return style == "borderless" or style == "modern"
+    return style == "minimal" or style == "modern"
 end
 local function ApplyShape(button, state)
     local full = FullStyle(active.style)
@@ -106,10 +105,7 @@ local function ApplyArt(button, state)
     if state.style == style then return end
     -- Only fade decoration. Blizzard owns empty slots, button states,
     -- equipped borders, flash, cooldowns and all spell effects.
-    local normal = state.normalAlpha
-    if style == "compact" then normal = normal * 0.35
-    elseif style ~= "native" then normal = 0 end
-    button.NormalTexture:SetAlpha(normal)
+    button.NormalTexture:SetAlpha(style == "native" and state.normalAlpha or 0)
     local bare = FullStyle(style)
     if bare ~= FullStyle(state.style) then
         button.SlotArt:SetAlpha(bare and 0 or state.slotArtAlpha)
@@ -275,11 +271,12 @@ end
 
 local function ApplySettings(key)
     local editing = KeybindFrames_InQuickKeybindMode()
-    if key then
+    if key and key ~= "style" then
         active[key] = db[key]
     else
         for option in pairs(defaults) do active[option] = db[option] end
     end
+    active.style = UI.theme or "native"
     local modern = active.style == "modern"
     active.keys = db.keyText == "auto" and (modern and "compact" or "native") or db.keyText
     active.hideMacros = db.macroNames == "hide" or (db.macroNames == "auto" and modern)
@@ -467,6 +464,8 @@ local function Install()
     UI.initialized.ActionBars = true
 end
 
+UI.renderers.ActionBars = function() ApplySettings("style") end
+
 UI.settings.ActionBars = function(category)
     local function Control(key, name, tooltip, choices)
         local kind = choices and Settings.VarType.String
@@ -489,8 +488,6 @@ UI.settings.ActionBars = function(category)
             Settings.CreateCheckbox(category, setting, tooltip)
         end
     end
-    Control("style", "Button appearance", "Modern uses square icons, a dark pixel edge and style-aware text defaults. Compact softens native artwork; Borderless removes the edge.",
-        {{"native","Native"},{"modern","Modern"},{"compact","Compact"},{"borderless","Borderless"}})
     Control("keyText", "Keybind text", "Automatic uses compact labels in Modern and Blizzard labels otherwise. Gamepad glyphs stay native.",
         {{"auto","Automatic"},{"native","Native"},{"compact","Compact"},{"hidden","Hidden"}})
     Control("keyOpacity", "Keybind opacity", "Opacity of bound keys. Unbound range indicators stay visible.")

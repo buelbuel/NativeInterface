@@ -2,18 +2,18 @@ local UI = NativeInterface
 local store = UI.Register("DamageMeter")
 if not store then return end
 
-local defaults = { header = "native", background = "native", showHandle = true, editHeader = true }
+local defaults = { hideHeader = false, showHandle = true, editHeader = true }
 for key, value in pairs(defaults) do
-    if type(store[key]) ~= type(value) then store[key] = value end
+    if type(store[key]) ~= "boolean" then store[key] = value end
 end
-
-local headers = { {"native", "Native"}, {"modern", "Modern"}, {"transparent", "Transparent"}, {"headerless", "Headerless"} }
-local backgrounds = { {"native", "Native"}, {"flat", "Flat"}, {"transparent", "Transparent"} }
-if store.header ~= "native" and store.header ~= "transparent" and store.header ~= "headerless" and store.header ~= "modern" then store.header = defaults.header end
-if store.background ~= "native" and store.background ~= "flat" and store.background ~= "transparent" then store.background = defaults.background end
 local live = {}
-for key in pairs(defaults) do live[key] = store[key] end
-local headerSetting
+local function ReadSettings()
+    live.showHandle, live.editHeader = store.showHandle, store.editHeader
+    live.header = UI.theme == "minimal" and "transparent" or UI.theme
+    if store.hideHeader then live.header = "headerless" end
+    live.background = UI.theme == "modern" and "flat" or UI.theme
+end
+ReadSettings()
 local events = CreateFrame("Frame")
 local windows = {}
 
@@ -40,14 +40,6 @@ local function GenerateMenu(window, root)
     root:CreateButton(window:IsMinimized() and "Expand" or "Minimize", function()
         window:GetDamageMeterOwner():SetSessionWindowMinimized(window, not window:IsMinimized())
     end)
-    if not headerSetting then return end
-    root:CreateDivider()
-    local modes = root:CreateButton("NativeInterface header")
-    local function Selected(value) return store.header == value end
-    local function Select(value) headerSetting:SetValue(value) end
-    for _, option in ipairs(headers) do
-        modes:CreateRadio(option[2], Selected, Select, option[1])
-    end
 end
 
 local function FlatPanel(container, header)
@@ -154,7 +146,7 @@ local function Skin(window)
         local alpha = window:GetBackgroundAlpha()
         panel:SetAlpha(alpha)
         spells:SetAlpha(alpha)
-        local edge = live.header == "modern"
+        local edge = live.background == "flat"
         UI.ShowEdge(panelEdge, edge, alpha)
         UI.ShowEdge(sourceEdge, edge, alpha)
     end
@@ -232,38 +224,30 @@ local function ApplySettings()
         events:RegisterEvent("PLAYER_REGEN_ENABLED")
         return
     end
-    for key in pairs(defaults) do live[key] = store[key] end
+    ReadSettings()
     RefreshAll()
     if UI.initialized.DamageMeter then ShowGrip(DamageMeter.EditModeResizeButton) end
 end
 
+UI.renderers.DamageMeter = ApplySettings
+
 UI.settings.DamageMeter = function(category)
-    local function Control(key, name, tooltip, options)
-        local kind = options and Settings.VarType.String or Settings.VarType.Boolean
+    local function Control(key, name, tooltip)
         local setting = UI.Option("DamageMeter",key,category, "NativeInterface_DamageMeter_" .. key,
-            kind, name, defaults[key], function() return store[key] end, function(value)
+            Settings.VarType.Boolean, name, defaults[key], function() return store[key] end, function(value)
                 store[key] = value
                 ApplySettings()
             end)
-        if options then
-            Settings.CreateDropdown(category, setting, function()
-                local choices = Settings.CreateControlTextContainer()
-                for _, option in ipairs(options) do choices:Add(option[1], option[2]) end
-                return choices:GetData()
-            end, tooltip)
-        else
-            Settings.CreateCheckbox(category, setting, tooltip)
-        end
-        return setting
+        Settings.CreateCheckbox(category, setting, tooltip)
     end
-    headerSetting = Control("header", "Header",
-        "Headerless meters use right-click on empty window space for menus. Rows keep Blizzard clicks. Minimized and noninteractive meters keep controls.", headers)
-    Control("background", "Background", "Applies to meter and breakdown panels. Bar tracks stay visible.", backgrounds)
+    Control("hideHeader", "Hide meter header",
+        "Right-click empty window space for menus. Minimized and noninteractive meters keep controls.")
     Control("showHandle", "Show resize handle", "Hiding the artwork keeps the native resize area active.")
     Control("editHeader", "Restore native header in Edit Mode", "Temporarily show Blizzard's full header while editing.")
 end
 
 local function Install()
+    ReadSettings()
     assert(DamageMeter, "Blizzard_DamageMeter unavailable")
     DamageMeter:ForEachSessionWindow(Skin)
     hooksecurefunc(DamageMeter, "SetupSessionWindow", function(owner, index)

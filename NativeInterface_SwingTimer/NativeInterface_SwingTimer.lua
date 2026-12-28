@@ -4,18 +4,13 @@ if not db then return end
 
 local group, entries, queued, failed, missingAnchorWarned
 local loader = CreateFrame("Frame")
-local defaults = {layout="stack", style="resource", direction="elapsed",
+local defaults = {layout="stack", direction="elapsed",
     spacing=3, thickness=4}
 local options = {
     layout={
         {value="separate", text="Separate bars"},
         {value="stack", text="Combined stack"},
         {value="rail", text="Single track"},
-    },
-    style={
-        {value="resource", text="Native"},
-        {value="slim", text="Modern"},
-        {value="marker", text="Thin fill"},
     },
     direction={
         {value="elapsed", text="Elapsed (fills)"},
@@ -200,17 +195,17 @@ end
 
 local function PaintLane(e, p, ownTrack, width, height)
     local view, bar = e.view, e.bar
-    e.flat:SetShown(p.style == "slim")
-    UI.ShowEdge(e.edge, p.style == "slim")
-    e.track:SetShown(ownTrack and p.style == "resource")
-    e.border:SetShown(ownTrack and p.style == "resource")
+    e.flat:SetShown(UI.theme == "modern")
+    UI.ShowEdge(e.edge, UI.theme == "modern")
+    e.track:SetShown(ownTrack and UI.theme == "native")
+    e.border:SetShown(ownTrack and UI.theme == "native")
     -- All fills and text live inside the lane. No pip/spark is created.
-    local insetX = p.style == "slim" and UI.Pixel(view) or (ownTrack and math.min(5, width / 4) or 0)
-    local insetY = p.style == "slim" and UI.Pixel(view) or (ownTrack and math.min(4, height / 4) or 0)
+    local insetX = UI.theme == "modern" and UI.Pixel(view) or (ownTrack and math.min(5, width / 4) or 0)
+    local insetY = UI.theme == "modern" and UI.Pixel(view) or (ownTrack and math.min(4, height / 4) or 0)
     local h = math.max(1, height - 2*insetY)
-    if p.style == "marker" then h = math.min(h, p.thickness) end
+    if UI.theme == "minimal" then h = math.min(h, p.thickness) end
     bar:SetSize(math.max(1, width - 2*insetX), h)
-    local slim = p.style == "slim"
+    local slim = UI.theme == "modern"
     if e.slim ~= slim then
         e.slim = slim
         if slim then
@@ -256,7 +251,7 @@ local function Combined(p, count)
     local width, height = source:GetSize()
     local rail = p.layout == "rail"
     -- A native bevel belongs to one native-height bar, not a tall stack.
-    local framedStack = not rail and p.style == "resource"
+    local framedStack = not rail and UI.theme == "native"
     local padX = math.min(5, width / 4)
     local padY = math.min(4, height / 4)
     local innerW = width - 2*padX
@@ -273,8 +268,8 @@ local function Combined(p, count)
     group:ClearAllPoints()
     group:SetPoint("BOTTOMLEFT", source, "BOTTOMLEFT")
     group:SetSize(width, totalH)
-    group.track:SetShown(rail and p.style == "resource")
-    group.border:SetShown(rail and p.style == "resource")
+    group.track:SetShown(rail and UI.theme == "native")
+    group.border:SetShown(rail and UI.theme == "native")
     local index = 0
     for _, e in ipairs(entries) do
         if e.visible then
@@ -348,6 +343,8 @@ local function Schedule()
     C_Timer.After(0, ApplyLayout)
 end
 
+UI.renderers.SwingTimer = Schedule
+
 local function Set(key, value)
     if type(value) ~= type(defaults[key]) or (options[key] and not Valid(key,value)) then return end
     if key == "spacing" then value = math.max(0, math.min(12, value)) end
@@ -376,10 +373,9 @@ UI.settings.SwingTimer = function(category)
         end
     end
     Control("layout", "Presentation", "Separate uses each Blizzard timer position. Combined layouts use Main Hand. Move and resize native timers in Edit Mode.")
-    Control("style", "Appearance", "Native frames each stacked bar. Modern uses a flat track with a tinted fill. Thin fill shows only progress and enabled labels, without a background.")
     Control("direction", "Progress", "Countdown text always shows Blizzard's remaining time.")
     Control("spacing", "Lane spacing", "Spacing between lanes in Combined stack.", 0, 12)
-    Control("thickness", "Fill height", "Height of the Thin fill style.", 2, 8)
+    Control("thickness", "Fill height", "Height of the fill in Minimal.", 2, 8)
 end
 
 local function InstallFrames()
