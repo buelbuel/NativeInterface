@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.7.0-alpha.2 (development)
+
+- Prevent duplicate explored-area artwork from covering high-resolution terrain in outdoor zones. Temporarily suppress the extra geography layer only once a visible terrain tile begins drawing. Restore it when zooming out, disabling terrain, closing the map or suspending navigation.
+- Keep terrain below map markers. No changes to pin input, tooltips or action bars. Live verification is pending in Wetlands.
+
 ## 3.7.0-alpha.1 (development)
 
 - Restore the recovered 3.5.8 World Map with all 88 masks. Continuous Zoom defaults off and remains experimental.

@@ -218,7 +218,7 @@ driver:RegisterEvent("PLAYER_REGEN_ENABLED")
 driver:RegisterEvent("PLAYER_REGEN_DISABLED")
 driver:SetScript("OnEvent",function(self,event)
     if InCombatLockdown() or event=="PLAYER_REGEN_DISABLED" then
-        -- Hide only our scenery. Leave canvas state untouched until regen.
+        -- Remove our scenery and restore the artwork. Defer scroll changes until regen.
         Close()
         return
     end

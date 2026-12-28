@@ -1,12 +1,11 @@
 local _, module = ...
 local min,max,ceil = math.min,math.max,math.ceil
 local active, layers = {}, {}
-local world, height, now, waiting
+local world, height, now, waiting, terrainVisible
 local WIDTH = 4096
 local generation = 0
 
--- Keep the recovered scenery at canvas level. Even a third-party pin using
--- the default level must remain above it. Leave exploration layers alone.
+-- Stay below default-level markers, including third-party pins.
 local draws = {"BACKGROUND","BACKGROUND","BORDER","ARTWORK","OVERLAY","OVERLAY"}
 local sublevels = {-5,-4,nil,nil,-2,-1}
 local function Layout(view)
@@ -129,6 +128,34 @@ local function Release(key,entry)
     active[key] = nil
 end
 
+-- Forever paints explored parchment a second time above the canvas. Our
+-- zone tiles already include that art beneath terrain. Raising the terrain
+-- frame instead would also cover markers at the default pin level.
+local exploration, drawLayer
+local function CoverExploration(covered)
+    if not covered then
+        if not exploration then return end
+        if not exploration:IsForbidden() and not exploration:IsProtected() then
+            exploration:EnableDrawLayer(drawLayer)
+        end
+        exploration, drawLayer = nil, nil
+        return
+    end
+    if exploration or InCombatLockdown() then return end
+    -- This template is the permanent geography frame. Leave marker pools,
+    -- mouse handling and any layer already disabled by another owner alone.
+    for art in WorldMapFrame:EnumeratePinsByTemplate("MapExplorationPinTemplate") do
+        if art:IsForbidden() or art:IsProtected() then return end
+        local layer = art.dataProvider:GetDrawLayer()
+        local enabled = art:IsDrawLayerEnabled(layer)
+        if not issecretvalue(enabled) and enabled then
+            art:DisableDrawLayer(layer)
+            exploration, drawLayer = art, layer
+        end
+        return
+    end
+end
+
 local function Draw(view,file,level,x,y,w,h,alpha,tile,sheet)
     local key = tile or file
     local entry = active[key]
@@ -172,11 +199,18 @@ local function Draw(view,file,level,x,y,w,h,alpha,tile,sheet)
     end
     local blend = level==1 and 1 or min(1,(now-entry.ready)/.10)
     if blend<1 then waiting = true end
-    tex:SetAlpha(alpha*blend)
+    local opacity = alpha*blend
+    tex:SetAlpha(opacity)
+    -- Prefetch includes one ring of offscreen tiles and starts at zero alpha.
+    if level==6 and opacity>0 and x<view.right and x+w>view.left
+        and y<view.bottom and y+h>view.top then
+        terrainVisible = true
+    end
 end
 
 function module.ClearArt(view)
     if world then world:Hide() end
+    CoverExploration(false)
     view.artSheet=nil
     for key,entry in pairs(active) do Release(key,entry) end
     for _,s in ipairs(module.ordered) do
@@ -187,6 +221,7 @@ end
 function module.Paint(view,terrain)
     Layout(view)
     generation,now,waiting = generation+1,GetTime(),false
+    terrainVisible = false
     view.retry = nil
     local pad = .14/view.zoom
     for _,s in ipairs(module.ordered) do
@@ -216,6 +251,7 @@ function module.Paint(view,terrain)
             module.DrawTerrain(view,grid,Draw)
         end
     end
+    CoverExploration(terrainVisible and view.sheet.kind==3)
     for key,entry in pairs(active) do
         if entry.generation~=generation then Release(key,entry) end
     end
