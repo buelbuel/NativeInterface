@@ -8,10 +8,11 @@ for key, value in pairs(defaults) do
 end
 local live = {}
 local function ReadSettings()
+    local theme = UI.renderingTheme or UI.theme
     live.showHandle, live.editHeader = store.showHandle, store.editHeader
-    live.header = UI.theme == "minimal" and "transparent" or UI.theme
+    live.header = theme == "minimal" and "transparent" or theme
     if store.hideHeader then live.header = "headerless" end
-    live.background = UI.theme == "modern" and "flat" or UI.theme
+    live.background = theme == "modern" and "flat" or theme
 end
 ReadSettings()
 local events = CreateFrame("Frame")
@@ -52,18 +53,6 @@ local function FlatPanel(container, header)
     end
     panel:SetColorTexture(unpack(UI.colors.surface))
     return panel
-end
-
--- Leave the button, its 60x60 hit area, animations and drag scripts alone.
-local function SizeGrip(button, source)
-    local left = source and not source:IsRightSide()
-    local corner = left and "BOTTOMLEFT" or "BOTTOMRIGHT"
-    local x = source and (left and 3 or -3) or -12
-    for _, art in ipairs({button:GetNormalTexture(), button:GetHighlightTexture(), button:GetPushedTexture()}) do
-        art:ClearAllPoints()
-        art:SetPoint(corner, button, corner, x, source and 3 or 12)
-        art:SetSize(14, 14)
-    end
 end
 
 local function ShowGrip(button)
@@ -110,8 +99,7 @@ local function Skin(window)
         end
     end
 
-    local function ApplyHeader(nextMode)
-        mode = nextMode
+    local function ApplyHeader(mode)
         local visible = mode ~= "headerless"
         local modern = mode == "modern"
         local compact = modern or mode == "transparent"
@@ -137,56 +125,54 @@ local function Skin(window)
         else
             container.Background:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
         end
-
-
     end
 
     local function Opacity()
-        if background ~= "flat" or not panel then return end
+        if live.background ~= "flat" or not panel then return end
         local alpha = window:GetBackgroundAlpha()
+        if issecretvalue(alpha) then return end
         panel:SetAlpha(alpha)
         spells:SetAlpha(alpha)
-        local edge = live.background == "flat"
-        UI.ShowEdge(panelEdge, edge, alpha)
-        UI.ShowEdge(sourceEdge, edge, alpha)
+        UI.ShowEdge(panelEdge, true, alpha)
+        UI.ShowEdge(sourceEdge, true, alpha)
     end
 
     local function Refresh()
         local nextMode = HeaderMode(window)
-        if nextMode ~= mode then ApplyHeader(nextMode); Opacity() end
+        if nextMode ~= mode then
+            mode = nil
+            ApplyHeader(nextMode)
+            mode = nextMode
+        end
         if live.background ~= background then
+            background = nil
+            local flat = live.background == "flat"
+            container.Background:SetShown(live.background == "native")
+            source.Background:SetShown(live.background == "native")
+            if flat then
+                panel = panel or FlatPanel(container, header)
+                spells = spells or FlatPanel(source)
+                panelEdge = panelEdge or UI.Edge(container, panel)
+                sourceEdge = sourceEdge or UI.Edge(source, spells)
+            end
+            if panel then panel:SetShown(flat) end
+            if spells then spells:SetShown(flat) end
+            if flat then
+                Opacity()
+            else
+                UI.ShowEdge(panelEdge,false)
+                UI.ShowEdge(sourceEdge,false)
+            end
             background = live.background
-            container.Background:SetShown(background == "native")
-            source.Background:SetShown(background == "native")
-            if background == "flat" and not panel then
-                panel, spells = FlatPanel(container, header), FlatPanel(source)
-                panelEdge, sourceEdge = UI.Edge(container, panel), UI.Edge(source, spells)
-            end
-            if panel then
-                panel:SetShown(background == "flat")
-                spells:SetShown(background == "flat")
-                if background == "flat" then Opacity() else
-                    UI.ShowEdge(panelEdge,false)
-                    UI.ShowEdge(sourceEdge,false)
-                end
-            end
         end
         if showHandle ~= live.showHandle then
-            showHandle = live.showHandle
+            showHandle = nil
             ShowGrip(container.ResizeButton)
             ShowGrip(source.ResizeButton)
+            showHandle = live.showHandle
         end
     end
 
-    SizeGrip(container.ResizeButton)
-    local right = source:IsRightSide()
-    SizeGrip(source.ResizeButton, source)
-    hooksecurefunc(source, "AnchorToSessionWindow", function()
-        if right ~= source:IsRightSide() then
-            right = source:IsRightSide()
-            SizeGrip(source.ResizeButton, source)
-        end
-    end)
     -- Coalesce window-only cosmetics outside the native update stack.
     local queued
     local function QueueRefresh()
@@ -254,7 +240,6 @@ local function Install()
         local window = owner:GetSessionWindow(index)
         C_Timer.After(0, function() Skin(window) end)
     end)
-    SizeGrip(DamageMeter.EditModeResizeButton)
     ShowGrip(DamageMeter.EditModeResizeButton)
     EventRegistry:RegisterCallback("EditMode.Enter", RefreshAll, events)
     EventRegistry:RegisterCallback("EditMode.Exit", RefreshAll, events)

@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: World Map
+## Notes: Continuous outdoor artwork and terrain in the world map.
+## Author: masHugac
+## Version: 4.0.0-alpha.2
+## IconTexture: Interface\Icons\INV_Misc_Map_01
+## Group: NativeInterface
+## Dependencies: NativeInterface, Blizzard_WorldMap
+TerrainData.lua
+Terrain.lua
+Navigation.lua
+OverlayData.lua
+Artwork.lua
+NativeInterface_WorldMap.lua

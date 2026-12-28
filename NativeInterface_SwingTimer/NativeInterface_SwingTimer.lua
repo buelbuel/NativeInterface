@@ -194,18 +194,19 @@ local function HasGeometry(frame)
 end
 
 local function PaintLane(e, p, ownTrack, width, height)
+    local theme = UI.renderingTheme or UI.theme
     local view, bar = e.view, e.bar
-    e.flat:SetShown(UI.theme == "modern")
-    UI.ShowEdge(e.edge, UI.theme == "modern")
-    e.track:SetShown(ownTrack and UI.theme == "native")
-    e.border:SetShown(ownTrack and UI.theme == "native")
+    e.flat:SetShown(theme == "modern")
+    UI.ShowEdge(e.edge, theme == "modern")
+    e.track:SetShown(ownTrack and theme == "native")
+    e.border:SetShown(ownTrack and theme == "native")
     -- All fills and text live inside the lane. No pip/spark is created.
-    local insetX = UI.theme == "modern" and UI.Pixel(view) or (ownTrack and math.min(5, width / 4) or 0)
-    local insetY = UI.theme == "modern" and UI.Pixel(view) or (ownTrack and math.min(4, height / 4) or 0)
+    local insetX = theme == "modern" and UI.Pixel(view) or (ownTrack and math.min(5, width / 4) or 0)
+    local insetY = theme == "modern" and UI.Pixel(view) or (ownTrack and math.min(4, height / 4) or 0)
     local h = math.max(1, height - 2*insetY)
-    if UI.theme == "minimal" then h = math.min(h, p.thickness) end
+    if theme == "minimal" then h = math.min(h, p.thickness) end
     bar:SetSize(math.max(1, width - 2*insetX), h)
-    local slim = UI.theme == "modern"
+    local slim = theme == "modern"
     if e.slim ~= slim then
         e.slim = slim
         if slim then
@@ -245,13 +246,14 @@ local function Separate(p)
 end
 
 local function Combined(p, count)
+    local theme = UI.renderingTheme or UI.theme
     -- Fixed native main-hand anchor, even when only ranged is active.
     -- Grow upward from its bottom edge, away from the action bars.
     local source = entries[1].frame
     local width, height = source:GetSize()
     local rail = p.layout == "rail"
     -- A native bevel belongs to one native-height bar, not a tall stack.
-    local framedStack = not rail and UI.theme == "native"
+    local framedStack = not rail and theme == "native"
     local padX = math.min(5, width / 4)
     local padY = math.min(4, height / 4)
     local innerW = width - 2*padX
@@ -268,8 +270,8 @@ local function Combined(p, count)
     group:ClearAllPoints()
     group:SetPoint("BOTTOMLEFT", source, "BOTTOMLEFT")
     group:SetSize(width, totalH)
-    group.track:SetShown(rail and UI.theme == "native")
-    group.border:SetShown(rail and UI.theme == "native")
+    group.track:SetShown(rail and theme == "native")
+    group.border:SetShown(rail and theme == "native")
     local index = 0
     for _, e in ipairs(entries) do
         if e.visible then
@@ -343,7 +345,7 @@ local function Schedule()
     C_Timer.After(0, ApplyLayout)
 end
 
-UI.renderers.SwingTimer = Schedule
+UI.renderers.SwingTimer = Refresh
 
 local function Set(key, value)
     if type(value) ~= type(defaults[key]) or (options[key] and not Valid(key,value)) then return end

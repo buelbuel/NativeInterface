@@ -3,7 +3,8 @@
 NativeInterface enhances Blizzard’s existing interface in World of Warcraft: Forever.
 
 - Square minimap with addon button management.
-- Native, Minimal and Modern action buttons, compact keybind labels and status indicators.
+- Optional action bar backgrounds with native buttons and feedback.
+- Experimental continuous outdoor zoom and terrain on Blizzard’s World Map.
 - Native combat rows with optional header hiding and transparent or charcoal window styling.
 - Separate, stacked or combined swing timers.
 

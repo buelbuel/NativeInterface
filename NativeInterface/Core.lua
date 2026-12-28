@@ -1,13 +1,18 @@
 local _, UI = ...
 UI.modules, UI.settings, UI.initialized, UI.failures = {}, {}, {}, {}
-UI.renderers = {}
+UI.renderers, UI.failureStage = {}, {}
 UI.theme = "native"
 function UI.ApplyAppearance(theme)
+    local success = true
     for key, render in pairs(UI.renderers) do
         if UI.initialized[key] then
-            UI.Try(key, "appearance", function() render(theme) end)
+            local ok, result = UI.Try(key, "appearance", function() return render(theme) end)
+            if not ok or result == false then success = false end
+        elseif UI.failures[key] then
+            success = false
         end
     end
+    return success
 end
 NativeInterface = UI
 UI.colors = {
@@ -24,20 +29,23 @@ UI.colors = {
 }
 UI.version = C_AddOns.GetAddOnMetadata("NativeInterface", "Version")
 UI.catalog = {
-    {key="Minimap", title="Minimap"},
-    {key="DamageMeter", title="Damage Meter"},
-    {key="SwingTimer", title="Swing Timer"},
     {key="ActionBars", title="Action Bars"},
+    {key="DamageMeter", title="Damage Meter"},
+    {key="Minimap", title="Minimap"},
+    {key="SwingTimer", title="Swing Timer"},
+    {key="WorldMap", title="World Map"},
 }
 
 -- Report at the original stack, and retain the error for /ni.
 function UI.Try(key, stage, run)
-    return xpcall(run, function(err)
+    local ok, result = xpcall(run, function(err)
         local message = key.." "..stage.." failed - "..tostring(err)
-        UI.failures[key] = message
+        UI.failures[key], UI.failureStage[key] = message, stage
         print("NativeInterface | "..message)
         geterrorhandler()("NativeInterface | "..message)
     end)
+    if ok and UI.failureStage[key] == stage then UI.failures[key], UI.failureStage[key] = nil, nil end
+    return ok, result
 end
 
 local events = CreateFrame("Frame")

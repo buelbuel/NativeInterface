@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0-alpha.2 (development)
+
+- Restore World Map from the supplied 3.5.8 module with its terrain data and masks. Continuous Zoom is opt-in. Exclude unused pin overrides and duplicate marker experiments.
+- Remove button styling and combat callbacks while investigating the blocked UseAction call. Keep only optional bar backgrounds. Reload before comparing.
+- Report failed renders, retry synchronously and retain Blizzard resize art and combat rows.
+
 ## 4.0.0-alpha.1 (development)
 
 - Register under NativeSuite and support Native, Minimal and Modern with or without NativeSkin.

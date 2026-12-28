@@ -86,5 +86,6 @@ local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function(self)
     self:UnregisterEvent("PLAYER_LOGIN")
-    UI.category = UI.RegisterSuitePage(Build)
+    -- Let startup modules finish their own login installation first.
+    C_Timer.After(0, function() UI.category = UI.RegisterSuitePage(Build) end)
 end)
