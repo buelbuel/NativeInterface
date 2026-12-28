@@ -1,9 +1,0 @@
-## Interface: 16001
-## Title: Action Bars
-## Notes: Compact styling for Blizzard action buttons.
-## Author: masHugac
-## Version: 3.4.2
-## IconTexture: Interface\TUTORIALFRAME\UI-TutorialFrame-Spell01
-## Group: NativeInterface
-## Dependencies: NativeInterface
-NativeInterface_ActionBars.lua

@@ -1,1 +1,1 @@
-Customize the minimap, action bars, damage meter and swing timers in WoW Forever with Native and Modern presets.
+Organize minimap launchers, adjust damage meter windows and track weapon swings in WoW Forever. Includes optional experimental map navigation.

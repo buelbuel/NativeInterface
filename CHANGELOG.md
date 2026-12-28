@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.7.0-alpha.1 (development)
+
+- Restore the recovered 3.5.8 World Map with all 88 masks. Continuous Zoom defaults off and remains experimental.
+- Return to module-specific controls and remove write-through presets. Border changes no longer request a full minimap layout outside combat.
+- Keep native meter resize geometry and pooled rows. Preserve header, background, visibility and Edit Mode options.
+- Defer Action Bars. No action-button modifications or cosmetic replacement ship in this build. The blocked slot 145 click remains open.
+
 ## 3.4.2
 
 - Remove damage-meter row styling hooks, ScrollBox initialization callbacks and row click overrides to avoid the restricted `specIconID` taint path reported in 3.4.1.

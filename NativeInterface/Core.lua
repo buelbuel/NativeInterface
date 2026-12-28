@@ -4,20 +4,14 @@ UI.colors = {
     surface = {22/255, 23/255, 25/255, 1},
     border = {8/255, 9/255, 11/255, 1},
     header = {32/255, 34/255, 38/255, 1},
-    control = {38/255, 40/255, 45/255, 1},
-    input = {16/255, 17/255, 20/255, 1},
     text = {230/255, 232/255, 235/255, 1},
-    muted = {169/255, 173/255, 179/255, 1},
-    accent = {212/255, 184/255, 120/255, 1},
-    focus = {166/255, 217/255, 217/255, 1},
-    range = {.88, .22, .17, .24},
 }
 UI.version = C_AddOns.GetAddOnMetadata("NativeInterface", "Version")
 UI.catalog = {
     {key="Minimap", title="Minimap"},
     {key="DamageMeter", title="Damage Meter"},
     {key="SwingTimer", title="Swing Timer"},
-    {key="ActionBars", title="Action Bars"},
+    {key="WorldMap", title="World Map"},
 }
 
 -- Report at the original stack, and retain the error for /ni.

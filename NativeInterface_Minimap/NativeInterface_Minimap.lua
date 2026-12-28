@@ -114,11 +114,15 @@ local function EnsureBorder()
     end
 end
 
-local function ApplyGeometry()
+local function ApplyBorder()
     EnsureBorder()
     local modern=db.appearance=="modern"
     for _,piece in ipairs(border) do piece:SetShown(not modern) end
     for _,piece in ipairs(border.flat) do piece:SetShown(modern) end
+end
+
+local function ApplyGeometry()
+    ApplyBorder()
     local diel = MinimapCluster.DielFrame
     if diel and Minimap:GetEffectiveScale() > 0 then
         -- Keep Blizzard's native inverse scale and place the indicator on the top edge.
@@ -628,7 +632,10 @@ end
 UI.settings.Minimap = function(category,layout)
     local appearance=UI.Option("Minimap","appearance",category,"NativeInterface_MapBorder",Settings.VarType.String,
         "Map border","native",function() return db.appearance end,
-        function(value) db.appearance=value;ScheduleGeometry() end)
+        function(value)
+            db.appearance=value
+            if CanLayout() then ApplyBorder() else needGeometry=true end
+        end)
     Settings.CreateDropdown(category,appearance,function()
         local list=Settings.CreateControlTextContainer()
         list:Add("native","Native")
