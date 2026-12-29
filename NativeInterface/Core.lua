@@ -24,16 +24,45 @@ function UI.Try(key, stage, run)
     end)
 end
 
+-- All shipped NativeInterface_ActionBars versions return immediately when
+-- Register rejects them. Disabling the leftover addon affects future loads.
+local function RetireActionBars(self)
+    local name = "NativeInterface_ActionBars"
+    if not C_AddOns.DoesAddOnExist(name) then
+        NativeInterfaceDB.actionBarsRemovalNotified = nil
+        return
+    end
+    if not NativeInterfaceDB.actionBarsRemovalNotified then
+        print("NativeInterface | Action Bars is retired. Close WoW and remove Interface/AddOns/"..name..".")
+        NativeInterfaceDB.actionBarsRemovalNotified = true
+    end
+    if InCombatLockdown() then
+        self:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    -- No character argument targets all characters, including mixed states.
+    if C_AddOns.GetAddOnEnableState(name) ~= Enum.AddOnEnableState.None then
+        C_AddOns.DisableAddOn(name)
+        C_AddOns.SaveAddOns()
+    end
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, name)
-    if name == "NativeInterface" then
+    if event == "ADDON_LOADED" then
+        if name ~= "NativeInterface" then return end
         if type(NativeInterfaceDB) ~= "table" then NativeInterfaceDB = {} end
         if type(NativeInterfaceDB.modules) ~= "table" then NativeInterfaceDB.modules = {} end
         self:UnregisterEvent(event)
+        self:RegisterEvent("PLAYER_LOGIN")
+    else
+        self:UnregisterEvent(event)
+        RetireActionBars(self)
     end
 end)
 
+-- A leftover SavedVariables entry is never permission to load a module.
 function UI.Register(key)
     for _, module in ipairs(UI.catalog) do
         if key == module.key then

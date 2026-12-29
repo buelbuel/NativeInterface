@@ -5,6 +5,7 @@ end
 
 local options = {}
 function UI.Option(module, key, category, variable, kind, title, default, get, set)
+    if not UI.modules[module] then return end
     local setting=Settings.RegisterProxySetting(category,variable,kind,title,default,get,set)
     options[module]=options[module] or {}
     options[module][key]=setting
