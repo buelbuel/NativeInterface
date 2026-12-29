@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.7.0-alpha.4 (development)
+
+- Bring the headerless Damage Meter fix from the 3.4.3 archive into the four-module build. Right-click empty space to toggle the native controls. Blizzard generates its own menus.
+- Restore deferred wheel and zoom state after combat before resuming the current World Map. Continuous Zoom remains opt-in. Terrain, masks and native pin handling are retained.
+- When upgrading from 3.4.3, remove the obsolete NativeInterface_ActionBars folder. It is not part of this package.
+
 ## 3.7.0-alpha.3 (development)
 
 - Parchment persisted around Ambermill in alpha.2. Move only the terrain frame above Forever's exploration artwork and remove all changes to the native exploration frame. Keep the underlying map available while tiles load.

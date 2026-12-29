@@ -2,7 +2,7 @@
 
 **Enhance Blizzard's interface without replacing it.**
 
-Development build `3.7.0-alpha.3` for World of Warcraft: Forever. Each module has its own controls. No other NativeSuite product is required.
+Development build `3.7.0-alpha.4` for World of Warcraft: Forever. Each module has its own controls. No other NativeSuite product is required.
 
 ## Installation
 
