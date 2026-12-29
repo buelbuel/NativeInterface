@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.7.0-alpha.5 (development)
+
+- Close WoW and remove `Interface/AddOns/NativeInterface_ActionBars` when upgrading. Extracting a ZIP over an older installation can leave this folder behind.
+- The active catalog rejects the retired module before it can install hooks, callbacks or settings. If the folder remains, NativeInterface shows one removal reminder and disables that addon for all characters outside combat. Existing settings are preserved.
+
 ## 3.7.0-alpha.4 (development)
 
 - Bring the headerless Damage Meter fix from the 3.4.3 archive into the four-module build. Right-click empty space to toggle the native controls. Blizzard generates its own menus.
