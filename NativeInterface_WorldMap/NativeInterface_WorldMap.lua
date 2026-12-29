@@ -7,10 +7,10 @@ if type(db.terrain) ~= "boolean" then db.terrain = true end
 
 local view = {}
 local NONE = MAP_CANVAS_MOUSE_WHEEL_ZOOM_BEHAVIOR_NONE
-local scroll, Wake
+local scroll, Wake, suspended
 local driver = CreateFrame("Frame")
 local function Available()
-    return scroll and not InCombatLockdown() and not scroll:IsForbidden()
+    return scroll and not suspended and not InCombatLockdown() and not scroll:IsForbidden()
         and not scroll:IsProtected() and not scroll.Child:IsProtected()
 end
 
@@ -217,13 +217,17 @@ driver:RegisterEvent("PLAYER_LOGIN")
 driver:RegisterEvent("PLAYER_REGEN_ENABLED")
 driver:RegisterEvent("PLAYER_REGEN_DISABLED")
 driver:SetScript("OnEvent",function(self,event)
-    if InCombatLockdown() or event=="PLAYER_REGEN_DISABLED" then
+    suspended = event=="PLAYER_REGEN_DISABLED" or InCombatLockdown()
+    if suspended then
         -- Hide only our scenery. Defer scroll changes until regen.
         Close()
         return
     end
     if UI.initialized.WorldMap then
-        if view.mode and (not db.zoom or not scroll:IsVisible()) then Close() end
+        -- Close deferred restoring the wheel and zoom limits during combat.
+        -- Even a visible map may now have a different native scroll state.
+        -- Release the old state before Configure reads the current canvas.
+        if view.mode then Close() end
         Configure()
         return
     end
