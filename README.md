@@ -8,7 +8,7 @@ Development build `3.7.0-alpha.3` for World of Warcraft: Forever. Each module ha
 
 With the client closed, move older NativeInterface folders outside `Interface/AddOns`, including `NativeInterface_ActionBars`. Extract the parent `NativeInterface` and the four module folders beside it. Keep the parent enabled. Open **Settings → AddOns → NativeInterface** with `/ni options`, choose modules and reload. Use `/ni` to check status and Edit Mode for placement.
 
-- **Damage Meter** needs Blizzard's meter. Adjust the header, background, resize handle artwork and Edit Mode header separately. Right-click empty space in headerless mode for menus. Blizzard owns rows, controls, calculations and spell breakdowns.
+- **Damage Meter** needs Blizzard's meter. Adjust the header, background, resize handle artwork and Edit Mode header separately. Right-click empty space in headerless mode to reveal or hide Blizzard’s own header and menus. Blizzard owns rows, controls, calculations and spell breakdowns.
 - **Minimap** provides a square map, launcher consolidation and compartment positioning. Use **Keep on minimap** to exclude launchers from consolidation. Choose a Native or Modern border.
 - **Swing Timer** uses Blizzard's swing timers. Configure weapon tracks, fill direction, labels and Native, Modern or Thin fill presentation.
 - **World Map** adds experimental continuous zoom, panning across outdoor zones and optional high-resolution terrain. Continuous Zoom defaults off on new installs. Check this setting before testing with saved preferences.

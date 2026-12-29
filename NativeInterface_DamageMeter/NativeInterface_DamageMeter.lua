@@ -13,42 +13,11 @@ if store.header ~= "native" and store.header ~= "transparent" and store.header ~
 if store.background ~= "native" and store.background ~= "flat" and store.background ~= "transparent" then store.background = defaults.background end
 local live = {}
 for key in pairs(defaults) do live[key] = store[key] end
-local headerSetting
 local events = CreateFrame("Frame")
 local windows = {}
 
 -- Keep appearance strictly on window chrome. Never hook or modify pooled
 -- entries: Blizzard initializes them with restricted combat data.
-
-local function AddDropdown(root, title, dropdown)
-    -- SetupMenu replaces the generator when the window's state changes.
-    local submenu = root:CreateButton(title)
-    Menu.PopulateDescription(dropdown.menuGenerator, dropdown, submenu)
-    return submenu
-end
-
-local function GenerateMenu(window, root)
-    AddDropdown(root, "Meter type", window.DamageMeterTypeDropdown)
-    AddDropdown(root, "Session", window.SessionDropdown)
-    local actions = AddDropdown(root, "Window", window.SettingsDropdown)
-    for _, action in actions:EnumerateElementDescriptions() do
-        if MenuUtil.GetElementText(action) == DAMAGE_METER_OPEN_EDIT_MODE then
-            action:SetEnabled(function() return not InCombatLockdown() end)
-        end
-    end
-
-    root:CreateButton(window:IsMinimized() and "Expand" or "Minimize", function()
-        window:GetDamageMeterOwner():SetSessionWindowMinimized(window, not window:IsMinimized())
-    end)
-    if not headerSetting then return end
-    root:CreateDivider()
-    local modes = root:CreateButton("NativeInterface header")
-    local function Selected(value) return store.header == value end
-    local function Select(value) headerSetting:SetValue(value) end
-    for _, option in ipairs(headers) do
-        modes:CreateRadio(option[2], Selected, Select, option[1])
-    end
-end
 
 local function FlatPanel(container, header)
     local panel = container:CreateTexture(nil, "BACKGROUND")
@@ -98,15 +67,9 @@ local function Skin(window)
         if not hasanysecretvalues(r,g,b,a) then textColors[label]={r,g,b,a} end
     end
 
-    -- The session window outlives recycled rows and owns the context menu.
-    local function MouseDown(_, button)
-        if button == "RightButton" and live.header == "headerless" and not window:IsNonInteractive()
-            and (mode == "headerless" or window:IsMinimized()) then
-            MenuUtil.CreateContextMenu(window, GenerateMenu)
-        end
-    end
+    local revealHeader = false
 
-    local function ApplyHeader(mode)
+    local function ApplyHeader(mode, wasHidden)
         local visible = mode ~= "headerless"
         local modern = mode == "modern"
         local compact = modern or mode == "transparent"
@@ -119,11 +82,13 @@ local function Skin(window)
         for label, color in pairs(textColors) do
             label:SetTextColor(unpack(modern and UI.colors.text or color))
         end
-        window.MinimizeButton:SetShown(visible)
-        window.SettingsDropdown:SetShown(visible)
-        window.SessionDropdown:SetShown(visible)
-        window.DamageMeterTypeDropdown:SetShown(visible)
-        window.SessionTimer:SetShown(visible)
+        if not visible or wasHidden then
+            window.MinimizeButton:SetShown(visible)
+            window.SettingsDropdown:SetShown(visible)
+            window.SessionDropdown:SetShown(visible)
+            window.DamageMeterTypeDropdown:SetShown(visible)
+            window.SessionTimer:SetShown(visible)
+        end
         -- These two anchors carry the entire control strip in Forever.
         window.MinimizeButton:SetPoint("TOPRIGHT", header, "TOPRIGHT", -3, compact and -3 or -5)
         window.SessionTimer:SetPoint("TOPLEFT", header, "TOPLEFT", 1, compact and -7 or -9)
@@ -146,9 +111,15 @@ local function Skin(window)
 
     local function Refresh()
         local nextMode = HeaderMode(window)
+        if nextMode ~= "headerless" then
+            revealHeader = false
+        elseif revealHeader then
+            nextMode = "native"
+        end
         if nextMode ~= mode then
+            local wasHidden = mode == "headerless"
             mode = nil
-            ApplyHeader(nextMode)
+            ApplyHeader(nextMode, wasHidden)
             mode = nextMode
         end
         if live.background ~= background then
@@ -194,7 +165,13 @@ local function Skin(window)
     hooksecurefunc(window, "UpdateBackground", QueueRefresh)
     hooksecurefunc(window, "SetMinimized", QueueRefresh)
     hooksecurefunc(window, "SetNonInteractive", QueueRefresh)
-    -- The ScrollBox handles the wheel. Leave empty-space drags on the window.
+    -- Rebuilding Blizzard's dropdowns in an addon menu can taint the callbacks
+    -- that refresh restricted rows. Let users click the original buttons.
+    local function MouseDown(_, button)
+        if button ~= "RightButton" or HeaderMode(window) ~= "headerless" then return end
+        revealHeader = not revealHeader
+        QueueRefresh()
+    end
     window:HookScript("OnMouseDown", MouseDown)
     if container.ScrollBox:IsMouseClickEnabled() then
         container.ScrollBox:HookScript("OnMouseDown", MouseDown)
@@ -241,8 +218,8 @@ UI.settings.DamageMeter = function(category)
         end
         return setting
     end
-    headerSetting = Control("header", "Header",
-        "Headerless meters use right-click on empty window space for menus. Rows keep Blizzard clicks. Minimized and noninteractive meters keep controls.", headers)
+    Control("header", "Header",
+        "Right-click empty meter space to show or hide Blizzard’s header in Headerless mode. Minimized and noninteractive meters keep controls.", headers)
     Control("background", "Background", "Applies to meter and breakdown panels. Bar tracks stay visible.", backgrounds)
     Control("showHandle", "Show resize handle", "Hiding the artwork keeps the native resize area active.")
     Control("editHeader", "Restore native header in Edit Mode", "Temporarily show Blizzard's full header while editing.")
