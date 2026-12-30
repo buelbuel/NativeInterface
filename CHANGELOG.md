@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.7.0-alpha.6 (development)
+
+- Leave Undercity, other capital maps and local submaps under Blizzard’s control. Clear outdoor artwork and terrain when the selected map changes to a local view, including changes at the same zoom.
+- Use Blizzard’s map parents for city transitions. Resume continuous navigation on supported outdoor maps when enabled.
+
 ## 3.7.0-alpha.5 (development)
 
 - Close WoW and remove `Interface/AddOns/NativeInterface_ActionBars` when upgrading. Extracting a ZIP over an older installation can leave this folder behind.

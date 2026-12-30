@@ -2,7 +2,7 @@
 
 **Enhance Blizzard's interface without replacing it.**
 
-Development build `3.7.0-alpha.5` for World of Warcraft: Forever. Each module has its own controls. No other NativeSuite product is required.
+Development build `3.7.0-alpha.6` for World of Warcraft: Forever. Each module has its own controls. No other NativeSuite product is required.
 
 ## Installation
 
@@ -24,6 +24,8 @@ If the obsolete folder remains, the parent rejects its registration immediately.
 ## Limits under investigation
 
 **Action Bars is retired.** Blizzard controls the action bars. The cause of the earlier blocked `UseAction()` on MultiBar5Button1 remains unconfirmed.
+
+**City map check.** With Continuous Zoom enabled, open the map inside Undercity and another capital. Check the local artwork, wheel controls and pins with terrain on and off. Navigate to the parent map, pan across an outdoor border, then return to the city. Repeat after combat.
 
 **World Map terrain check.** Enable Continuous Zoom and High-Resolution Terrain. Zoom into Ambermill in Silverpine Forest and Angerfang Encampment in Wetlands. Pan across the parchment edges and check resource markers, quest pins and tooltips. Turn terrain off and on, then zoom out and reopen the map. The original artwork should remain available wherever terrain is absent.
 

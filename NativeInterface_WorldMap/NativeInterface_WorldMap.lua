@@ -88,6 +88,14 @@ local function SelectMap()
     Stop()
     local s = module.Destination(view,u,v)
     if s==view.sheet then return end
+    if s.kind==5 then
+        -- A city has its own canvas fit. Never project outdoor coordinates
+        -- or terrain onto the local map, even during a wheel transition.
+        Close()
+        C_Map.OpenWorldMap(s.id)
+        Wake()
+        return
+    end
     -- WORLD_MAP_OPEN lets Blizzard select the map and rebuild providers.
     -- Reproject only after confirming the requested native selection.
     C_Map.OpenWorldMap(s.id)
@@ -112,7 +120,9 @@ local function Update(self,elapsed)
     if not db.zoom or hasanysecretvalues(id,self.mapID) or not id or self.mapID~=id or not self:HasZoomLevels()
         or self:IsProtected() or self.Child:IsProtected() or not module.LoadMaps() then Close(); return end
     local s = module.sheets[id]
-    if not s then Close(); return end
+    -- Blizzard selects the displayable player map on show. Leave city
+    -- sheets and local submaps outside the outdoor set entirely native.
+    if not s or s.kind==5 then Close(); return end
     local oldSheet,width,height = view.sheet,view.width,view.height
     local zoom,x,y = view.zoom,view.x,view.y
     local changed = module.Read(view,self,s)
@@ -180,6 +190,11 @@ local function Configure()
     end
     if not hooked then
         hooksecurefunc(scroll,"CalculateScrollExtents",Extents)
+        -- A native map change need not change pan or scale.
+        hooksecurefunc(WorldMapFrame,"OnMapChanged",function()
+            Stop()
+            Wake()
+        end)
         hooksecurefunc(WorldMapFrame,"OnCanvasPanChanged",Wake)
         hooksecurefunc(WorldMapFrame,"OnCanvasScaleChanged",Wake)
         scroll:HookScript("OnShow",Wake)

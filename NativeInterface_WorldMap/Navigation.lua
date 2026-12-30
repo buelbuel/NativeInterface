@@ -14,7 +14,7 @@ local function Add(id, kind, mask)
         l,r,t,b = C_Map.GetMapRectOnMap(id,947)
         if hasanysecretvalues(l,r,t,b) or not l or not (r>l and b>t and l<1 and r>0 and t<1 and b>0) then return end
     end
-    local sheet = {id=id, kind=kind, x=l, y=t, w=r-l, h=b-t, art=art, maskName=mask}
+    local sheet = {id=id, parent=info.parentMapID, kind=kind, x=l, y=t, w=r-l, h=b-t, art=art, maskName=mask}
     -- Assign overlapping sheets different draw priorities so recycling
     -- a texture cannot change which artwork wins along a border.
     local used = {}
@@ -135,7 +135,6 @@ end
 
 -- The map ID follows settled input. Use separate entry and exit scales
 -- so reversing a wheel step near a border doesn't churn providers.
-local surroundings = {[1453]=1429,[1454]=1411,[1455]=1426,[1456]=1412,[1457]=1438,[1458]=1420}
 function module.Destination(view,u,v)
     local current,world = view.sheet,sheets[947]
     if view.zoom < (current==world and 1.85 or 1.45) then return world end
@@ -150,15 +149,16 @@ function module.Destination(view,u,v)
     local continent = land
     for i=1,4 do
         if not continent or continent.kind<=2 then break end
-        local info = C_Map.GetMapInfo(continent.id)
-        continent = info and sheets[info.parentMapID]
+        continent = sheets[continent.parent]
     end
     if not continent or continent.kind~=2 then return current end
     local zone = Hit(continent,u,v) or land
     if zone.kind==2 and current.kind>=3 and Contains(current,u,v) then zone=current end
-    local city = zone.kind==5 and zone or Hit(zone,u,v)
-    if zone.kind==5 then zone=sheets[surroundings[zone.id]] or zone end
-    if zone.kind<3 or view.zoom*zone.w < (current.kind>=3 and .68 or .88) then return continent end
-    if city and city.kind==5 and view.zoom*city.w >= (current==city and .68 or .88) then return city end
+    -- A world hit can already identify a city even when the continent
+    -- reports its outdoor parent. Use Blizzard's hierarchy at wider scales.
+    local city = zone.kind==5 and zone or land.kind==5 and land or Hit(zone,u,v)
+    if city and city.kind==5 and view.zoom*city.w>=.88 then return city end
+    if zone.kind==5 then zone=sheets[zone.parent] or continent end
+    if zone.kind~=3 or view.zoom*zone.w < (current.kind>=3 and .68 or .88) then return continent end
     return zone
 end
